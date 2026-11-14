@@ -67,6 +67,7 @@ async function play(c) {
   panel.reset();
   showCaption($('caption'), 'narrator', '');
   $('hint').textContent = `Watch ${INVESTOR_INFO[c.investor].name}.`;
+  panel.svg.querySelectorAll('.plate').forEach(p => p.classList.toggle('target', p.dataset.id === c.investor));
   await sleep(600);
   await say(panel, 'narrator', c.line, $('caption'));
   await sleep(500);                 // short gap, then the reaction

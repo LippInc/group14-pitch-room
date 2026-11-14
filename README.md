@@ -57,7 +57,8 @@ Open **Test runner** in the top bar. It is one page per participant:
      3 min), questionnaire (about 4 min).
    - **Cue check only**: 8 short clips (4 cues × 2 pitch lines), about 4 min.
 2. Press the button for each step. The last screen of each step leads back here, and the next step lights
-   up (the page reads the participant's log to see what is done).
+   up (the page reads the participant's log to see what is done). Pages opened from the test runner hide
+   the top menu, so the participant can't wander off to the results.
 
 **How the participant answers.** After each clip or replayed moment they click what they think the investor
 was thinking: *I follow you*, *I don't get that*, *I doubt that*, *I like that*, two distractors (*I'm bored*,
@@ -115,8 +116,8 @@ Three buttons download CSVs: cue answers, the questionnaire, and the timing per 
   speech), one investor nods straight away; the investors take turns. That stretch of speech goes to
   gpt-4o-mini-transcribe, then gpt-5-nano picks a cue for each investor, or none. If a nod is still playing,
   the LLM cue waits for it to finish.
-- **Q&A:** the investor who asks leans in and the others look at them. A thinking pose shows while the LLM
-  works. The founder holds Space (or the button) to answer. Unclear speech → "could you say it again?" → after
+- **Q&A:** the investor who asks leans in, their name plate lights up and the others look at them. A
+  thinking pose shows while the LLM works. The founder holds Space (or the button) to answer. Unclear speech → "could you say it again?" → after
   a second miss, a typed answer. All three investors react with a cue, then the asker replies.
 - **Verdicts:** one call gets the transcript and the cues each investor showed, so in or out fits the faces
   the founder saw.

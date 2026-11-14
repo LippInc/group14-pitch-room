@@ -82,11 +82,13 @@ $('pid').oninput = () => { clearTimeout(window.__t); window.__t = setTimeout(() 
   refresh(); }, 300); };
 $('open-first').onchange = () => localStorage.setItem('pr-open-first', $('open-first').checked ? '1' : '0');
 
+let refreshN = 0;
 async function refresh() {
-  const pid = $('pid').value.trim();
+  const pid = $('pid').value.trim(), my = ++refreshN;
   localStorage.setItem('pr-pid', pid);
   let events = [];
   try { events = await api(`/api/log/${encodeURIComponent(pid)}`); } catch { /* no log yet */ }
+  if (my !== refreshN) return; // a newer refresh is on its way
   const types = new Set(events.map(e => e.type));
   const steps = STEPS[mode];
   const next = steps.find(s => !types.has(s.doneEvent));

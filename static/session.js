@@ -29,7 +29,7 @@ if (params().get('p')) $('pid').value = params().get('p');
 
 // one panel for the whole page: first as a strip on the start page, then the full room
 const panel = new Panel($('hero'));
-panel.svg.setAttribute('viewBox', '0 96 1200 404');
+panel.svg.setAttribute('viewBox', '0 100 1200 366');
 
 function addTranscript(who, text) {
   transcript.push({ who, text });
@@ -175,9 +175,9 @@ function runPitch() {
         cutting = true;
         const blob = await cutRec();
         cutting = false;
+        if (!ended) startRec();
+        track(handleChunk(blob, tPause)); // also when "I'm done" came during the cut: finish() waits for it
         if (ended) return;
-        startRec();
-        track(handleChunk(blob, tPause));
       }
       requestAnimationFrame(loop);
     };
@@ -231,12 +231,18 @@ async function handleChunk(blob, tPause) {
 }
 
 // ------------------------------------------------------------- 3. Q&A with push-to-talk
+// light the questioner's name plate (same brass outline the test pages use)
+function markAsker(id) {
+  panel.svg.querySelectorAll('.plate').forEach(p => p.classList.toggle('target', p.dataset.id === id));
+}
+
 async function runQA() {
   const asked = [];
   const pitchText = pitchLines.join(' ');
   for (const inv of SETTINGS.qaOrder) {
     // turn signals: lean in, others look at the questioner, thinking pose while the LLM works
     panel.setLean(inv, true); panel.lookAt(inv); panel.setThinking(inv, true);
+    markAsker(inv);
     setStatus(`${INVESTOR_INFO[inv].name} has a question`, 'wait');
     let question;
     try { question = (await api('/api/question', { investor: inv, pitch: pitchText, startup: startupText(), asked })).question; }
@@ -298,6 +304,7 @@ async function runQA() {
     await say(panel, inv, res.reply, $('caption'), replyAudio);
     log('qa_reply', { investor: inv, reply: res.reply });
     panel.setLean(inv, false);
+    markAsker(null);
     await sleep(600);
   }
   panel.allLookAtUser();

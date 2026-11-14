@@ -82,8 +82,8 @@ const SUS = [
 ];
 
 const radios = name => [1, 2, 3, 4, 5].map(v => `<td><input type="radio" name="${name}" value="${v}" aria-label="${v}"></td>`).join('');
-const ANCHOR = { 1: 'Strongly disagree', 5: 'Strongly agree' };
-const head = '<tr><th></th>' + [1, 2, 3, 4, 5].map(v => `<th>${v}${ANCHOR[v] ? `<small class="anchor">${ANCHOR[v]}</small>` : ''}</th>`).join('') + '</tr>';
+const head = '<tr class="anchors"><th></th><th class="lo" colspan="2">Strongly disagree</th><th></th><th class="hi" colspan="2">Strongly agree</th></tr>' +
+  '<tr><th></th>' + [1, 2, 3, 4, 5].map(v => `<th>${v}</th>`).join('') + '</tr>';
 $('turn').innerHTML = head + TURN.map(([k, q]) => `<tr data-name="${k}"><td>${q}</td>${radios(k)}</tr>`).join('');
 // Godspeed items in a fixed mixed order, so the two scales are not in blocks
 const GS_ORDER = [0, 5, 1, 6, 2, 7, 3, 8, 4, 9].map(i => GODSPEED[i]);

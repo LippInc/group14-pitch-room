@@ -86,7 +86,7 @@ export function showCaption(el, speaker, text) {
 
 // ------------------------------------------------------------- top bar, the same on every page
 const MARK = `<svg viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="9" fill="#252e45"/>
-<circle cx="9.5" cy="15" r="4.2" fill="#e07b72"/><circle cx="17" cy="13.5" r="4.6" fill="#5cc7ae"/><circle cx="24.5" cy="15" r="4.2" fill="#a996ea"/>
+<circle cx="9.5" cy="15" r="4.2" fill="#7d9fd6"/><circle cx="17" cy="13.5" r="4.6" fill="#5cc7ae"/><circle cx="24.5" cy="15" r="4.2" fill="#a996ea"/>
 <rect x="5" y="21" width="24" height="5" rx="2" fill="#7d5739"/></svg>`;
 const PAGES = [['index.html', 'Session'], ['test.html', 'Test runner'], ['results.html', 'Results'], ['lab.html', 'Cue lab']];
 
@@ -94,6 +94,13 @@ export async function renderTopbar(active) {
   const bar = document.getElementById('topbar');
   if (!bar) return;
   bar.className = 'topbar';
+  if (params().get('from') === 'test') {
+    document.body.classList.add('participant');
+    bar.innerHTML = `<span class="brand">${MARK}<span>The Pitch Room</span></span>`;
+    const pid = document.getElementById('pid');
+    if (pid && params().get('p')) pid.readOnly = true;
+    return;
+  }
   bar.innerHTML = `<a class="brand" href="index.html">${MARK}<span>The Pitch Room</span></a>
     <nav class="topnav">${PAGES.map(([href, label]) => `<a href="${href}"${href === active ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     <span class="pill" id="mode-pill"><span class="dot"></span><span>Checking the server</span></span>`;

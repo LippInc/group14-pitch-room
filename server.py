@@ -327,6 +327,7 @@ def pick_tts_engine() -> str:
 
 
 def tts_openai(text: str, speaker: str) -> bytes:
+    """Speaks with the first voice in the chain that works; _openai_ok then says which one it was."""
     chain = OPENAI_VOICES.get(speaker, OPENAI_VOICES["narrator"])
     first = _openai_ok.get(speaker, 0)
     last_err = None
@@ -379,6 +380,10 @@ def tts(req: TTSReq):
     if not path.exists():
         try:
             data = tts_openai(req.text, req.speaker) if engine == "openai" else tts_kokoro(req.text, req.speaker)
+            if engine == "openai":  # it may have switched to the fallback voice: file it under that voice
+                used = "|".join(str(x) for x in OPENAI_VOICES.get(req.speaker, OPENAI_VOICES["narrator"])[_openai_ok.get(req.speaker, 0)])
+                if used != voice_key:
+                    path = TTS_CACHE / f"{hashlib.sha1(f'{engine}|{used}|{req.text}'.encode()).hexdigest()}.{ext}"
         except Exception as e:
             print(f"tts error ({engine}):", e)
             if engine == "openai" and load_kokoro():  # OpenAI down -> local voice
@@ -449,7 +454,17 @@ def _start_warm_up():
     threading.Thread(target=warm_up_voices, daemon=True).start()
 
 
-app.mount("/", StaticFiles(directory=ROOT / "static", html=True), name="static")
+class FreshStaticFiles(StaticFiles):
+    """Static files the browser must re-check every time, so an edited page or script is never
+    served from a stale cache in the middle of a test day (ETag keeps it cheap: 304 when unchanged)."""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/", FreshStaticFiles(directory=ROOT / "static", html=True), name="static")
 
 if __name__ == "__main__":
     import uvicorn

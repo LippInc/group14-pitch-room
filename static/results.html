@@ -76,7 +76,7 @@ $('stats').innerHTML = [
   [ids.length, 'participants with data'],
   [sessions, 'finished pitch sessions'],
   [answers.length ? `${Math.round(clear / answers.length * 100)}%` : '-', `faces read as intended (${clear} of ${answers.length})`],
-  [delays.length ? `${(median(delays) / 1000).toFixed(1)} s` : '-', 'median delay from pause to reaction (target 3 s)'],
+  [delays.length ? `${(median(delays) / 1000).toFixed(1)} s` : '-', 'median delay from pause to reaction (target: under 3 s)'],
   [`${fallbacks}`, `LLM answers that fell back to neutral (of ${cueEvents * 3})`],
   [`${misheard}`, `times "say it again" was needed, ${typed} typed answers`],
 ].map(([v, l]) => `<div class="stat"><b>${v}</b><span class="faint">${l}</span></div>`).join('');
@@ -92,7 +92,7 @@ function drawMatrix() {
     for (const [id] of COLS) {
       const n = r.filter(a => a.choice === id).length, share = r.length ? n / r.length : 0;
       const col = id === cue ? '92,194,140' : id === 'unsure' ? '232,182,78' : id === 'other' ? '150,160,185' : '239,111,94';
-      html += `<td class="cell" style="background:rgba(${col},${(share * 0.85).toFixed(2)})">${n || ''}</td>`;
+      html += `<td class="cell${id === cue ? ' intended' : ''}" style="background:rgba(${col},${(share * 0.85).toFixed(2)})">${n || ''}</td>`;
     }
     const c = r.filter(a => a.code_auto === 'clear').length;
     html += `<td class="num"><b>${r.length ? Math.round(c / r.length * 100) + '%' : '-'}</b></td></tr>`;

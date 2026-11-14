@@ -85,6 +85,7 @@ function fail(msg) { $('err').textContent = msg; $('err').classList.remove('hidd
 async function play(m) {
   $('again').disabled = true;
   panel.reset();
+  panel.svg.querySelectorAll('.plate').forEach(p => p.classList.toggle('target', p.dataset.id === m.investor));
   showCaption($('caption'), 'user', m.line);
   await sleep(1500);
   await panel.cue(m.investor, m.cue);

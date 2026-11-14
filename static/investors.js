@@ -23,7 +23,7 @@
 export const INVESTOR_IDS = ['cautious', 'numbers', 'vision'];
 
 export const INVESTOR_INFO = {
-  cautious: { name: 'Mr. Hale', role: 'Cautious investor', color: '#e07b72' },
+  cautious: { name: 'Mr. Hale', role: 'Cautious investor', color: '#7d9fd6' },
   numbers: { name: 'Ms. Okafor', role: 'Numbers investor', color: '#5cc7ae' },
   vision: { name: 'Sam', role: 'Vision investor', color: '#a996ea' },
 };
@@ -48,18 +48,20 @@ export const CUE_KEYFRAMES = {
     [660, { pitch: 0, curve: 1.5 }],
     [900, {}],
   ],
-  // "I don't get that": head tilts, one brow goes up high, mouth small, open and pushed aside
+  // "I don't get that" (puzzled): head tilts, both brows go up with the inner ends highest, eyes open a bit wider,
+  // lips slightly parted and level, eyes glance up
   tilt: [
     [0, {}],
-    [280, { rot: 12, hx: 5, yaw: 0.12, brow: -9, browAsym: 9, open: 4, curve: -1.5, mouthX: 5, gy: -0.3 }],
-    [1450, { rot: 13, hx: 5, yaw: 0.12, brow: -10, browAsym: 10, open: 4, curve: -1.5, mouthX: 5, gy: -0.3 }],
+    [280, { rot: 12, hx: 5, yaw: 0.12, brow: -8, browTilt: -13, lid: -0.14, open: 2.6, curve: -1.5, gx: 0.25, gy: -0.35 }],
+    [1450, { rot: 13, hx: 5, yaw: 0.12, brow: -9, browTilt: -14, lid: -0.14, open: 2.6, curve: -1.5, gx: 0.25, gy: -0.35 }],
     [1850, {}],
   ],
-  // "I doubt that": brows down and pulled together, narrowed eyes, mouth corners down, head pulls back
+  // "I doubt that" (skeptical): brows down and knitted, eyes narrowed from below, lips pressed and pulled to one side,
+  // head pulls back a little
   frown: [
     [0, {}],
-    [260, { brow: 6, browTilt: 15, curve: -8, squint: 0.45, lid: 0.32, pitch: -0.35, hy: -2, rot: -3 }],
-    [1450, { brow: 7, browTilt: 16, curve: -8.5, squint: 0.5, lid: 0.35, pitch: -0.35, hy: -2, rot: -4 }],
+    [260, { brow: 6, browTilt: 15, curve: -5, mouthX: 6, squint: 0.55, lid: 0.08, pitch: -0.35, hy: -2, rot: -3 }],
+    [1450, { brow: 7, browTilt: 16, curve: -5.5, mouthX: 7, squint: 0.6, lid: 0.1, pitch: -0.35, hy: -2, rot: -4 }],
     [1850, {}],
   ],
   // "I like that": big open smile, smiling eyes, brows lift, one nod
@@ -79,7 +81,7 @@ const THINKING_POSE = { gx: 0.55, gy: -0.85, curve: -1.5, browAsym: 6, brow: -2,
 // ---------------------------------------------------------------- appearance
 const LOOKS = {
   cautious: {
-    x: 215, skin: '#f1c4a0', shade: '#d9a07a', lid: '#e3ae88', blush: '#e98b7f', hair: '#c4c7cf', hairShade: '#a9adb6',
+    x: 215, skin: '#f1c4a0', shade: '#d9a07a', lid: '#e3ae88', blush: '#e98b7f', hair: '#a9aeb7', hairShade: '#8e939d',
     brow: '#8a8d94', browW: 8, face: { rx: 96, ry: 108, jaw: 0.64 }, hairStyle: 'bald', glasses: true,
     outfit: 'suit', suit: '#35425f', suitShade: '#29344d', shirt: '#f4f1ea', tie: '#b23b40', prop: 'mug',
   },
@@ -90,7 +92,7 @@ const LOOKS = {
   },
   vision: {
     x: 985, skin: '#f7d8bb', shade: '#e3b28c', lid: '#efc5a2', blush: '#ef9883', hair: '#c9652d', hairShade: '#a8501f',
-    brow: '#a8502a', browW: 9, face: { rx: 90, ry: 100, jaw: 0.56 }, hairStyle: 'curly', freckles: true,
+    brow: '#a8502a', browW: 9, face: { rx: 90, ry: 106, jaw: 0.6 }, hairStyle: 'curly', freckles: true, beard: '#b65a27',
     outfit: 'sweater', suit: '#5f4e8a', suitShade: '#4c3d73', shirt: '#4a3b70', prop: 'coffee',
   },
 };
@@ -102,6 +104,8 @@ const NECK_PIVOT = 342; // the head rolls around this point
 const EYE_Y = 236, EYE_DX = 34, EYE_RX = 17, EYE_RY = 19;
 const BROW_Y = 203, NOSE_Y = 262, MOUTH_Y = 298;
 const DESK_Y = 466;
+const REST_LID = 0.14;   // the resting face shows a bit of upper lid, so it doesn't stare
+const REST_CURVE = 1.2; // and the mouth corners are slightly up
 
 function el(tag, attrs = {}, parent) {
   const e = document.createElementNS(NS, tag);
@@ -124,7 +128,13 @@ function facePath(rx, ry, jaw, cy) {
 // ---------------------------------------------------------------- hair
 function drawHairBack(g, L) {
   const H = HEAD_Y;
-  if (L.hairStyle === 'bob') {
+  if (L.hairStyle === 'bald') {
+    // short grey hair on the sides and back, sticking out above and behind the ears
+    for (const s of [-1, 1]) {
+      for (const [dx, dy, r, f] of [[-2, -52, 12, L.hairShade], [6, -36, 15, L.hair], [9, -16, 15, L.hair], [6, 4, 12, L.hairShade]])
+        el('circle', { cx: s * (L.face.rx + dx), cy: H + dy, r, fill: f }, g);
+    }
+  } else if (L.hairStyle === 'bob') {
     el('path', {
       d: `M-116 ${H + 96} C-126 ${H + 40} -128 ${H - 20} -112 ${H - 62} C-92 ${H - 122} -40 ${H - 140} 0 ${H - 140} ` +
         `C40 ${H - 140} 92 ${H - 122} 112 ${H - 62} C128 ${H - 20} 126 ${H + 40} 116 ${H + 96} ` +
@@ -147,10 +157,6 @@ function drawHairBack(g, L) {
 function drawHairFront(g, L) {
   const H = HEAD_Y;
   if (L.hairStyle === 'bald') {
-    for (const s of [-1, 1]) {
-      el('ellipse', { cx: s * (L.face.rx + 4), cy: H - 16, rx: 25, ry: 38, fill: L.hair }, g);
-      el('ellipse', { cx: s * (L.face.rx - 4), cy: H - 30, rx: 14, ry: 22, fill: L.hairShade, opacity: 0.6 }, g);
-    }
     // a bit of shine on the head
     el('ellipse', { cx: -30, cy: H - 80, rx: 28, ry: 11, fill: '#fff', opacity: 0.22, transform: `rotate(-18 -30 ${H - 80})` }, g);
   } else if (L.hairStyle === 'bob') {
@@ -248,6 +254,17 @@ function buildInvestor(svg, id, defs) {
   }
 
   el('path', { d: facePath(L.face.rx, L.face.ry, L.face.jaw, HEAD_Y), fill: L.skin }, head);
+  if (L.beard) {
+    // short ginger beard along the jaw and chin, open around the mouth (the moustache is drawn with the features)
+    const rx = L.face.rx, ry = L.face.ry, j = L.face.jaw, H = HEAD_Y;
+    el('path', {
+      d: `M${-rx + 3} ${H + 6} C${-rx + 5} ${H + 0.55 * ry + 10} ${-j * rx} ${H + 0.98 * ry} 0 ${H + ry} ` +
+        `C${j * rx} ${H + 0.98 * ry} ${rx - 5} ${H + 0.55 * ry + 10} ${rx - 3} ${H + 6} ` +
+        `C${rx - 16} ${H + 42} 54 ${H + 62} 34 ${H + 74} C20 ${H + 84} -20 ${H + 84} -34 ${H + 74} ` +
+        `C-54 ${H + 62} ${-rx + 16} ${H + 42} ${-rx + 3} ${H + 6} Z`,
+      fill: L.beard,
+    }, head);
+  }
 
   // eyes, brows, nose, mouth (+ glasses, cheeks, freckles) move together
   const feat = el('g', {}, head);
@@ -287,6 +304,7 @@ function buildInvestor(svg, id, defs) {
   const mouthInner = el('path', { fill: '#5c1f22' }, feat);
   const teeth = el('rect', { fill: '#fbf7f0', 'clip-path': `url(#${mouthClipId})` }, feat);
   const tongue = el('ellipse', { fill: '#c2585a', 'clip-path': `url(#${mouthClipId})` }, feat);
+  if (L.beard) el('path', { d: `M-27 ${MOUTH_Y - 8} Q0 ${MOUTH_Y - 21} 27 ${MOUTH_Y - 8} Q0 ${MOUTH_Y - 13} -27 ${MOUTH_Y - 8} Z`, fill: L.beard }, feat);
   const lips = el('path', { stroke: '#6b2a25', 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, feat);
 
   if (L.glasses) {
@@ -332,9 +350,10 @@ function drawBackdrop(svg, defs) {
 
   // soft light behind each investor, so they stand out from the night
   const pool = el('radialGradient', { id: 'pr-pool', cx: 0.5, cy: 0.5, r: 0.5 }, defs);
-  el('stop', { offset: 0, 'stop-color': '#4a5679', 'stop-opacity': 0.55 }, pool);
+  el('stop', { offset: 0, 'stop-color': '#a08c78', 'stop-opacity': 0.5 }, pool);
+  el('stop', { offset: 0.55, 'stop-color': '#6d6a7c', 'stop-opacity': 0.22 }, pool);
   el('stop', { offset: 1, 'stop-color': '#4a5679', 'stop-opacity': 0 }, pool);
-  for (const id of INVESTOR_IDS) el('ellipse', { cx: LOOKS[id].x, cy: 290, rx: 230, ry: 210, fill: 'url(#pr-pool)' }, svg);
+  for (const id of INVESTOR_IDS) el('ellipse', { cx: LOOKS[id].x, cy: 250, rx: 215, ry: 215, fill: 'url(#pr-pool)' }, svg);
 }
 
 function drawDesk(svg) {
@@ -351,7 +370,7 @@ function drawDesk(svg) {
   for (const id of INVESTOR_IDS) {
     const x = LOOKS[id].x;
     el('rect', { x: x - 104, y: 528, width: 208, height: 50, rx: 10, fill: '#00000033' }, plates);
-    el('rect', { x: x - 106, y: 524, width: 212, height: 50, rx: 10, fill: '#efe4cf' }, plates);
+    el('rect', { x: x - 106, y: 524, width: 212, height: 50, rx: 10, fill: '#efe4cf', class: 'plate', 'data-id': id }, plates);
     const t = el('text', { x, y: 547, 'text-anchor': 'middle', class: 'plate-name' }, plates);
     t.textContent = INVESTOR_INFO[id].name;
     const ro = el('text', { x, y: 565, 'text-anchor': 'middle', class: 'plate-role' }, plates);
@@ -573,7 +592,7 @@ export class Panel {
     const gx = clamp(gazeX + d.gx, -1, 1);
     const gy = clamp(gazeY + d.gy, -1, 1);
     const open = Math.max(0, d.open + talk * 15);
-    const curve = d.curve;
+    const curve = d.curve + REST_CURVE;
     const lean = s.leanV + d.lean;
 
     // blink, sometimes twice
@@ -588,7 +607,7 @@ export class Panel {
         else { s.blinkAgain = false; s.nextBlink = now + 2400 + Math.random() * 3800; }
       }
     }
-    const lid = clamp(d.lid + blink, 0, 1);
+    const lid = clamp(REST_LID + d.lid + blink, 0, 1);
     const squint = clamp(d.squint, 0, 1);
 
     const P = s.parts;
@@ -652,7 +671,7 @@ export class Panel {
       P.tongue.setAttribute('opacity', 0);
     }
     // cheeks blush a little when smiling and rise with smiling eyes
-    const blushOp = 0.22 + d.blush * 0.3 + Math.max(0, curve) / 14 * 0.2;
+    const blushOp = 0.12 + d.blush * 0.35 + Math.max(0, curve - REST_CURVE) / 14 * 0.2;
     P.cheeks.forEach(c => { c.setAttribute('opacity', clamp(blushOp, 0, 0.85)); c.setAttribute('cy', 278 - squint * 5); });
   }
 }
