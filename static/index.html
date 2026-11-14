@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Pitch Room</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>The Pitch Room <span id="mode" class="mode-note"></span></h1>
+
+  <!-- 1. setup (researcher) -->
+  <section id="s-setup">
+    <div class="card">
+      <div class="bar">
+        <label>Participant number <input id="pid" value="P01" size="6"></label>
+        <span class="muted">Consent form signed? Headset plugged in? Use Chrome.</span>
+      </div>
+    </div>
+    <h2>Pick a startup card</h2>
+    <div id="cards" class="startup-cards"></div>
+    <div class="bar"><button class="primary" id="btn-prepare" disabled>Start preparing</button></div>
+  </section>
+
+  <!-- 2. prepare -->
+  <section id="s-prepare" class="hidden">
+    <div class="card">
+      <h2>Prepare your pitch <span class="timer" id="prep-timer">3:00</span></h2>
+      <p>You will pitch this startup out loud for about <b>two minutes</b> to three investors. Afterwards each investor
+        asks you one question. Use the facts on the card; you may make up extra details.</p>
+      <div id="my-card"></div>
+      <div class="bar"><button class="primary" id="btn-pitch">I'm ready — start the pitch</button></div>
+    </div>
+  </section>
+
+  <!-- 3-5. the room -->
+  <section id="s-room" class="hidden">
+    <div class="bar">
+      <span class="status"><span class="dot" id="dot"></span><span id="status">…</span></span>
+      <span class="timer" id="pitch-timer"></span>
+      <span style="flex:1"></span>
+      <button id="btn-endpitch" class="hidden">I'm done with my pitch</button>
+    </div>
+    <div class="stage" id="stage"></div>
+    <div class="caption" id="caption"></div>
+    <div id="ptt" class="card hidden">
+      <div class="bar"><b>Hold <kbd>Space</kbd> while you answer</b> — or hold this button:
+        <button id="btn-ptt">Hold to talk</button></div>
+    </div>
+    <div id="typed" class="card hidden">
+      <div class="bar" style="flex-wrap:nowrap"><input id="typed-input" style="flex:1" placeholder="Type your answer and press Enter">
+        <button class="primary" id="btn-typed">Send</button></div>
+    </div>
+  </section>
+
+  <!-- 6. end -->
+  <section id="s-end" class="hidden card">
+    <h2>Thank you!</h2>
+    <p>The session is over. <b>Researcher:</b> continue with the replay of cue moments.</p>
+    <div class="bar"><a id="replay-link" href="replay.html"><button class="primary">Go to replay</button></a></div>
+  </section>
+
+  <p class="muted" style="margin-top:24px">Other pages: <a href="clips.html">phase 1 clips</a> · <a href="replay.html">replay</a> ·
+    <a href="lab.html">cue lab</a></p>
+</main>
+<script type="module" src="session.js"></script>
+</body>
+</html>

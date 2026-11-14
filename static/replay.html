@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cue Replay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Phase 2 — replay of cue moments</h1>
+
+  <section id="setup" class="card">
+    <div class="bar">
+      <label>Participant number <input id="pid" size="6"></label>
+      <label>Moments <select id="n"><option>4</option><option selected>5</option><option>6</option></select></label>
+      <button class="primary" id="load">Load log and start</button>
+    </div>
+    <p class="muted">Picks the first time each cue type appeared, plus random other moments, from this participant's log.
+      Each moment is shown with the line the participant had just said. No recording of the participant is shown.</p>
+    <p id="err" class="muted" style="color:var(--danger)"></p>
+  </section>
+
+  <section id="run" class="hidden">
+    <div class="bar"><span class="status">Moment <span id="num"></span> of <span id="tot"></span></span>
+      <span class="muted" id="phase"></span></div>
+    <div class="stage" id="stage"></div>
+    <div class="caption" id="caption"></div>
+    <div class="card">
+      <p><b>Ask:</b> “What do you think <span id="who"></span> was thinking here?” — and: “What did you do when you saw that?”</p>
+      <textarea id="answer" placeholder="Type what the participant says, in their words"></textarea>
+      <div class="bar"><button id="again">Show again</button><button class="primary" id="next">Save and next</button></div>
+    </div>
+  </section>
+
+  <section id="done" class="card hidden">
+    <h2>Replay done</h2>
+    <p>Now the short interview (2 questions on turn-taking, 2 on how it felt) and the SUS.</p>
+    <div class="bar"><button class="primary" id="csv">Download coding sheet (CSV)</button></div>
+  </section>
+</main>
+<script type="module">
+import { Panel, INVESTOR_INFO } from './investors.js';
+import { api, showCaption, makeLogger, downloadCSV, sleep, shuffle } from './common.js';
+const $ = id => document.getElementById(id);
+const CUES = ['nod', 'tilt', 'frown', 'smile'];
+let panel, moments = [], i = 0, rows = [], pid, log;
+
+$('pid').value = new URLSearchParams(location.search).get('p') || '';
+
+$('load').onclick = async () => {
+  pid = $('pid').value.trim();
+  let events;
+  try { events = await api(`/api/log/${encodeURIComponent(pid)}`); }
+  catch { $('err').textContent = 'No log found for this participant number.'; return; }
+  // every LLM-chosen cue is a candidate moment (rule-based pause nods are not)
+  const cands = [];
+  for (const e of events) {
+    if (e.type !== 'pitch_cues' && e.type !== 'qa_cues') continue;
+    for (const [inv, label] of Object.entries(e.cues || {}))
+      if (CUES.includes(label)) cands.push({ investor: inv, cue: label, line: e.line, phase: e.phase, t: e.t });
+  }
+  if (!cands.length) { $('err').textContent = 'This log has no cue moments.'; return; }
+  const n = +$('n').value;
+  const picked = [];
+  for (const c of CUES) { const first = cands.find(x => x.cue === c); if (first) picked.push(first); }
+  for (const c of shuffle(cands.filter(x => !picked.includes(x)))) { if (picked.length >= n) break; picked.push(c); }
+  moments = picked.slice(0, n).sort((a, b) => a.t - b.t); // in the order they happened
+  log = makeLogger(pid);
+  log('replay_start', { moments });
+  $('setup').classList.add('hidden'); $('run').classList.remove('hidden');
+  $('tot').textContent = moments.length;
+  panel = new Panel($('stage'));
+  showMoment();
+};
+
+async function play(m) {
+  $('again').disabled = $('next').disabled = true;
+  panel.reset();
+  showCaption($('caption'), 'user', m.line);
+  await sleep(1500);
+  await panel.cue(m.investor, m.cue);
+  $('again').disabled = $('next').disabled = false;
+  $('answer').focus();
+}
+function showMoment() {
+  const m = moments[i];
+  $('num').textContent = i + 1;
+  $('phase').textContent = m.phase === 'pitch' ? '· during your pitch' : '· during the questions';
+  $('who').textContent = INVESTOR_INFO[m.investor].name;
+  $('answer').value = '';
+  play(m);
+}
+$('again').onclick = () => play(moments[i]);
+$('next').onclick = () => {
+  const m = moments[i];
+  const row = { participant: pid, moment: i + 1, phase: m.phase, investor: m.investor, cue_shown: m.cue, line: m.line,
+    answer: $('answer').value.trim(), code_A: '', code_B: '', code_final: '', misread_cause: '' };
+  rows.push(row); log('replay_answer', row);
+  i++;
+  if (i < moments.length) showMoment();
+  else { $('run').classList.add('hidden'); $('done').classList.remove('hidden'); log('replay_end'); }
+};
+$('csv').onclick = () => downloadCSV(`phase2_${pid}.csv`, rows);
+</script>
+</body>
+</html>

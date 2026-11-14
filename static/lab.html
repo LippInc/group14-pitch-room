@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cue Lab</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Cue lab <span class="muted">— try every cue and turn signal on each investor</span></h1>
+  <div class="stage" id="stage"></div>
+  <div id="controls"></div>
+  <p class="muted">Edit the cues in <code>static/investors.js</code> → <code>CUE_KEYFRAMES</code>, then reload this page.
+    Pages: <a href="index.html">session</a> · <a href="clips.html">phase 1 clips</a> · <a href="replay.html">replay</a></p>
+</main>
+<script type="module">
+import { Panel, INVESTOR_IDS, INVESTOR_INFO } from './investors.js';
+const panel = new Panel(document.getElementById('stage'));
+window.panel = panel;
+const box = document.getElementById('controls');
+for (const id of INVESTOR_IDS) {
+  const row = document.createElement('div'); row.className = 'bar';
+  row.innerHTML = `<b style="width:150px">${INVESTOR_INFO[id].name}</b>`;
+  for (const c of ['nod', 'tilt', 'frown', 'smile']) {
+    const b = document.createElement('button'); b.textContent = c; b.onclick = () => panel.cue(id, c); row.appendChild(b);
+  }
+  for (const [label, fn] of [
+    ['lean in', () => panel.setLean(id, !panel.inv[id].leanTarget)],
+    ['thinking', () => panel.setThinking(id, !panel.inv[id].thinkTarget)],
+    ['others look here', () => panel.lookAt(id)],
+    ['talk 2 s', () => { const s = panel.inv[id]; const t0 = performance.now();
+      const loop = () => { const t = performance.now() - t0; s.level = t < 2000 ? Math.abs(Math.sin(t / 85)) * 0.7 : 0; if (t < 2000) requestAnimationFrame(loop); }; loop(); }],
+  ]) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; row.appendChild(b); }
+  box.appendChild(row);
+}
+const r = document.createElement('div'); r.className = 'bar';
+const all = document.createElement('button'); all.textContent = 'reset / all look at user'; all.onclick = () => panel.reset(); r.appendChild(all);
+box.appendChild(r);
+</script>
+</body>
+</html>
