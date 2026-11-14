@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test runner - The Pitch Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header id="topbar"></header>
+  <h1 style="margin:18px 0 8px">Test runner</h1>
+  <p class="muted" style="max-width:62ch">One page per participant. Pick what they do, then press the button for each step.
+    The participant answers on the laptop by clicking, and the answers are scored for you.</p>
+
+  <div class="runner" style="margin-top:26px">
+    <div class="panel-box">
+      <label class="field">Participant number <input id="pid" autocomplete="off" style="width:140px;font-weight:700"></label>
+      <p class="faint" style="margin:8px 0 18px">Use P01, P02 ... for pilot sessions and C01, C02 ... for cue checks.</p>
+      <div class="field" style="margin-bottom:16px">What do they do?
+        <div class="seg" role="group" aria-label="Test type">
+          <button data-mode="pilot" aria-pressed="true">Pilot session</button>
+          <button data-mode="cues" aria-pressed="false">Cue check only</button>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="open-first" checked> Ask for their own words before showing the answer options</label>
+      <p class="faint" style="margin:6px 0 0 27px">Keeps the open question from the proposal. Turn off for a faster run.</p>
+      <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+      <h3 style="margin-bottom:8px">Before you start</h3>
+      <ul class="muted" style="margin:0;padding-left:20px;font-size:16px">
+        <li>The consent form is signed.</li>
+        <li>Headset on, Chrome or Edge, sound on.</li>
+        <li>Don't tell them what the faces are meant to mean.</li>
+        <li>Sit beside them and write down anything they say out loud.</li>
+      </ul>
+    </div>
+
+    <div>
+      <h2 style="margin-bottom:6px" id="task-title">Steps for this participant</h2>
+      <ol class="tasks" id="tasks"></ol>
+      <div class="row" style="margin-top:18px"><a class="btn primary big" id="go" href="#">Start</a>
+        <span class="faint" id="go-hint"></span></div>
+    </div>
+  </div>
+</main>
+<script type="module">
+import { renderTopbar, api, params } from './common.js';
+renderTopbar('test.html');
+const $ = id => document.getElementById(id);
+
+const STEPS = {
+  pilot: [
+    { id: 'session', page: 'index.html', title: 'Pitch session', note: 'Prepare, pitch, three questions, verdicts. About 8 minutes.', doneEvent: 'session_end' },
+    { id: 'replay', page: 'replay.html', title: 'Replay of 5 moments', note: 'They see moments from their own session again and say what each face meant. About 3 minutes.', doneEvent: 'replay_end' },
+    { id: 'survey', page: 'survey.html', title: 'Questionnaire', note: 'Turn-taking, how it felt, Godspeed likeability and intelligence, SUS. About 4 minutes.', doneEvent: 'survey_end' },
+  ],
+  cues: [
+    { id: 'clips', page: 'clips.html', title: 'Cue check, 8 clips', note: 'A founder line, then one investor reacts. They say what it meant. About 4 minutes.', doneEvent: 'phase1_end' },
+  ],
+};
+
+let mode = localStorage.getItem('pr-mode') || 'pilot';
+$('pid').value = params().get('p') || localStorage.getItem('pr-pid') || 'P01';
+// the number says what they do: C01... cue check, P01... pilot session
+const modeFor = pid => /^C\d/i.test(pid) ? 'cues' : /^P\d/i.test(pid) ? 'pilot' : null;
+mode = modeFor($('pid').value) || mode;
+$('open-first').checked = localStorage.getItem('pr-open-first') !== '0';
+
+document.querySelectorAll('.seg button').forEach(b => {
+  b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+  b.onclick = () => { mode = b.dataset.mode; localStorage.setItem('pr-mode', mode);
+    document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    if (mode === 'cues' && /^P/i.test($('pid').value)) $('pid').value = 'C01';
+    if (mode === 'pilot' && /^C/i.test($('pid').value)) $('pid').value = 'P01';
+    refresh(); };
+});
+$('pid').oninput = () => { clearTimeout(window.__t); window.__t = setTimeout(() => {
+  const m = modeFor($('pid').value.trim());
+  if (m && m !== mode) { mode = m; localStorage.setItem('pr-mode', mode);
+    document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.mode === mode))); }
+  refresh(); }, 300); };
+$('open-first').onchange = () => localStorage.setItem('pr-open-first', $('open-first').checked ? '1' : '0');
+
+async function refresh() {
+  const pid = $('pid').value.trim();
+  localStorage.setItem('pr-pid', pid);
+  let events = [];
+  try { events = await api(`/api/log/${encodeURIComponent(pid)}`); } catch { /* no log yet */ }
+  const types = new Set(events.map(e => e.type));
+  const steps = STEPS[mode];
+  const next = steps.find(s => !types.has(s.doneEvent));
+  $('tasks').innerHTML = steps.map((s, i) => {
+    const done = types.has(s.doneEvent);
+    return `<li class="${done ? 'done' : s === next ? 'next' : ''}"><span class="n">${done ? '&#10003;' : i + 1}</span>
+      <div><b>${s.title}</b><small>${s.note}</small></div>
+      <a href="${link(s, pid)}" class="faint">${done ? 'Run again' : 'Open'}</a></li>`;
+  }).join('');
+  const go = $('go');
+  if (next) {
+    go.href = link(next, pid); go.textContent = `Start: ${next.title}`; go.classList.remove('hidden');
+    $('go-hint').textContent = types.size ? `${pid} has done ${steps.filter(s => types.has(s.doneEvent)).length} of ${steps.length} steps.` : '';
+  } else {
+    go.href = 'results.html'; go.textContent = 'All done. See the results';
+    $('go-hint').textContent = `Next participant: change the number above.`;
+  }
+}
+function link(s, pid) {
+  const of = $('open-first').checked ? '1' : '0';
+  return `${s.page}?p=${encodeURIComponent(pid)}&from=test&open=${of}`;
+}
+refresh();
+</script>
+</body>
+</html>

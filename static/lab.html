@@ -2,40 +2,50 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cue Lab</title>
+<title>Cue lab - The Pitch Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-  <h1>Cue lab <span class="muted">— try every cue and turn signal on each investor</span></h1>
-  <div class="stage" id="stage"></div>
-  <div id="controls"></div>
-  <p class="muted">Edit the cues in <code>static/investors.js</code> → <code>CUE_KEYFRAMES</code>, then reload this page.
-    Pages: <a href="index.html">session</a> · <a href="clips.html">phase 1 clips</a> · <a href="replay.html">replay</a></p>
+  <header id="topbar"></header>
+  <div class="stage alone" id="stage"></div>
+  <div class="lab-grid" id="controls"></div>
+  <p class="faint" style="margin-top:22px">Change how a face looks in <code>static/investors.js</code> (<code>CUE_KEYFRAMES</code>), then reload.
+    Voices in use: <span id="voices">checking</span>.</p>
 </main>
 <script type="module">
 import { Panel, INVESTOR_IDS, INVESTOR_INFO } from './investors.js';
+import { renderTopbar, say, getStatus } from './common.js';
+import { describeVoices } from './voices.js';
+renderTopbar('lab.html');
 const panel = new Panel(document.getElementById('stage'));
 window.panel = panel;
 const box = document.getElementById('controls');
+const LINES = { cautious: "What happens if a bigger company copies your idea next year?",
+  numbers: "How much does it cost you to get one paying customer?", vision: "Who exactly has this problem, and how often?" };
+const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; return b; };
 for (const id of INVESTOR_IDS) {
-  const row = document.createElement('div'); row.className = 'bar';
-  row.innerHTML = `<b style="width:150px">${INVESTOR_INFO[id].name}</b>`;
-  for (const c of ['nod', 'tilt', 'frown', 'smile']) {
-    const b = document.createElement('button'); b.textContent = c; b.onclick = () => panel.cue(id, c); row.appendChild(b);
-  }
-  for (const [label, fn] of [
-    ['lean in', () => panel.setLean(id, !panel.inv[id].leanTarget)],
-    ['thinking', () => panel.setThinking(id, !panel.inv[id].thinkTarget)],
-    ['others look here', () => panel.lookAt(id)],
-    ['talk 2 s', () => { const s = panel.inv[id]; const t0 = performance.now();
-      const loop = () => { const t = performance.now() - t0; s.level = t < 2000 ? Math.abs(Math.sin(t / 85)) * 0.7 : 0; if (t < 2000) requestAnimationFrame(loop); }; loop(); }],
-  ]) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; row.appendChild(b); }
-  box.appendChild(row);
+  const who = document.createElement('span'); who.className = 'who'; who.textContent = INVESTOR_INFO[id].name;
+  who.style.color = INVESTOR_INFO[id].color;
+  const more = document.createElement('div'); more.className = 'row';
+  more.append(
+    btn('Lean in', () => panel.setLean(id, !panel.inv[id].leanTarget)),
+    btn('Thinking', () => panel.setThinking(id, !panel.inv[id].thinkTarget)),
+    btn('Others look here', () => panel.lookAt(id)),
+    btn('Say a line', () => { panel.ensureAudio(); say(panel, id, LINES[id]); }),
+  );
+  box.append(who, ...['nod', 'tilt', 'frown', 'smile'].map(c => btn(c[0].toUpperCase() + c.slice(1), () => panel.cue(id, c))), more);
 }
-const r = document.createElement('div'); r.className = 'bar';
-const all = document.createElement('button'); all.textContent = 'reset / all look at user'; all.onclick = () => panel.reset(); r.appendChild(all);
-box.appendChild(r);
+const reset = btn('Reset, everyone looks at the user', () => panel.reset());
+reset.style.gridColumn = '1 / -1'; reset.style.justifySelf = 'start';
+box.append(reset);
+getStatus().then(async st => {
+  document.getElementById('voices').textContent = st.tts === 'browser'
+    ? Object.entries(await describeVoices()).map(([k, v]) => `${k}: ${v}`).join(', ')
+    : `${st.tts} (from the server)`;
+});
 </script>
 </body>
 </html>

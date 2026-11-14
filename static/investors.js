@@ -1,7 +1,13 @@
-// The Pitch Room - three cartoon investors and their cues.
+// The Pitch Room - three cartoon investors and their cues (v2 rig).
 //
-// Every investor is drawn as SVG. A small animation engine sets a few face
-// parameters (head roll, brows, mouth, eyelids, gaze, lean) every frame.
+// The look follows Figure 2 of the proposal: a bald older man with glasses, a
+// woman with a dark bob and gold earrings, and a young man with ginger curls,
+// behind a desk in front of a night skyline.
+//
+// Every investor is drawn as SVG. An animation engine sets a few face
+// parameters every frame and smooths them, so faces never jump.
+// Head turns and nods use parallax: the eyes, brows, nose and mouth move a bit
+// more than the head outline, which reads as a 3D head movement.
 //
 //   const panel = new Panel(document.getElementById('stage'));
 //   await panel.cue('numbers', 'smile');      // nod | tilt | frown | smile
@@ -9,6 +15,7 @@
 //   panel.setLean('cautious', true);          // leaning in = "my turn"
 //   panel.setThinking('cautious', true);      // shown while waiting for the LLM
 //   await panel.speak('numbers', audioBuffer);// plays audio with mouth movement
+//   panel.showVerdict('numbers', 'in');       // stamp on the desk; clearVerdicts()
 //
 // To change what a cue looks like, edit CUE_KEYFRAMES below. Each keyframe is
 // [time in ms, {param: offset from the resting face}].
@@ -16,62 +23,85 @@
 export const INVESTOR_IDS = ['cautious', 'numbers', 'vision'];
 
 export const INVESTOR_INFO = {
-  cautious: { name: 'Mr. Hale', role: 'Cautious investor' },
-  numbers: { name: 'Ms. Okafor', role: 'Numbers investor' },
-  vision: { name: 'Sam', role: 'Vision investor' },
+  cautious: { name: 'Mr. Hale', role: 'Cautious investor', color: '#e07b72' },
+  numbers: { name: 'Ms. Okafor', role: 'Numbers investor', color: '#5cc7ae' },
+  vision: { name: 'Sam', role: 'Vision investor', color: '#a996ea' },
 };
 
 // ---------------------------------------------------------------- the cues
-// params: rot (head roll, deg), hx/hy (head shift px), brow (up = negative px),
-// browTilt (deg, + = inner ends down = frowning), browAsym (extra raise of one brow),
-// curve (mouth: + smile, - frown), open (mouth open px), lid (0 open .. 1 closed),
-// squint (lower lids up 0..1), gx/gy (pupils), lean (0..1)
+// params (all offsets from the resting face):
+//   rot      head roll in degrees (+ = tilts to the viewer's right)
+//   hx, hy   head shift in px
+//   pitch    nod, -1..1 (+ = chin down)        yaw   head turn, -1..1 (+ = to viewer's right)
+//   brow     brow height in px (negative = up)  browTilt  degrees, + = inner ends down (frowning)
+//   browAsym extra raise of the left brow, px
+//   curve    mouth: + smile, - frown           open  mouth open, px      mouthX  mouth shift, px
+//   lid      upper lids 0 (open) .. 1 (closed) squint  lower lids up 0..1 (smiling eyes)
+//   gx, gy   pupils, -1..1                     blush 0..1
 export const CUE_KEYFRAMES = {
-  // "I follow you": two calm nods
+  // "I follow you": two calm nods with a slight smile
   nod: [
-    [0, {}], [180, { hy: 9, lid: 0.15, curve: 2 }], [360, { hy: -1, curve: 2 }],
-    [540, { hy: 8, lid: 0.15, curve: 2 }], [760, { hy: 0, curve: 1 }], [900, {}],
+    [0, {}],
+    [150, { pitch: 1, hy: 3, lid: 0.12, curve: 2, brow: -1 }],
+    [310, { pitch: -0.15, hy: -1, curve: 2 }],
+    [470, { pitch: 0.85, hy: 3, lid: 0.12, curve: 2 }],
+    [660, { pitch: 0, curve: 1.5 }],
+    [900, {}],
   ],
-  // "I don't get that": head tilts, brows go up (one higher), small open mouth
+  // "I don't get that": head tilts, one brow goes up high, mouth small, open and pushed aside
   tilt: [
-    [0, {}], [260, { rot: 13, hx: 4, brow: -9, browAsym: 6, open: 3, curve: -1, gy: -0.3 }],
-    [1500, { rot: 14, hx: 4, brow: -10, browAsym: 7, open: 3, curve: -1, gy: -0.3 }], [1850, {}],
+    [0, {}],
+    [280, { rot: 12, hx: 5, yaw: 0.12, brow: -9, browAsym: 9, open: 4, curve: -1.5, mouthX: 5, gy: -0.3 }],
+    [1450, { rot: 13, hx: 5, yaw: 0.12, brow: -10, browAsym: 10, open: 4, curve: -1.5, mouthX: 5, gy: -0.3 }],
+    [1850, {}],
   ],
-  // "I doubt that": brows down and pulled together, mouth corners down, eyes narrow, head back
+  // "I doubt that": brows down and pulled together, narrowed eyes, mouth corners down, head pulls back
   frown: [
-    [0, {}], [240, { brow: 5, browTilt: 16, curve: -7, squint: 0.45, lid: 0.25, hy: -3, rot: -3 }],
-    [1500, { brow: 6, browTilt: 17, curve: -8, squint: 0.5, lid: 0.25, hy: -3, rot: -4 }], [1850, {}],
+    [0, {}],
+    [260, { brow: 6, browTilt: 15, curve: -8, squint: 0.45, lid: 0.32, pitch: -0.35, hy: -2, rot: -3 }],
+    [1450, { brow: 7, browTilt: 16, curve: -8.5, squint: 0.5, lid: 0.35, pitch: -0.35, hy: -2, rot: -4 }],
+    [1850, {}],
   ],
-  // "I like that": big smile, eyes smile, brows lift a bit, one nod
+  // "I like that": big open smile, smiling eyes, brows lift, one nod
   smile: [
-    [0, {}], [220, { curve: 13, open: 2, squint: 0.55, brow: -4 }],
-    [420, { curve: 14, open: 3, squint: 0.6, brow: -4, hy: 7 }], [640, { curve: 14, open: 3, squint: 0.6, brow: -4, hy: 0 }],
-    [1500, { curve: 13, open: 2, squint: 0.55, brow: -3 }], [1850, {}],
+    [0, {}],
+    [220, { curve: 13, open: 5, squint: 0.55, brow: -5, blush: 1 }],
+    [420, { curve: 14, open: 6, squint: 0.6, brow: -5, blush: 1, pitch: 0.7, hy: 3 }],
+    [640, { curve: 14, open: 6, squint: 0.6, brow: -5, blush: 1, pitch: 0 }],
+    [1450, { curve: 13, open: 5, squint: 0.55, brow: -4, blush: 1 }],
+    [1850, {}],
   ],
 };
 
-const THINKING_POSE = { gx: 0.6, gy: -0.9, curve: -2, browAsym: 5, brow: -2, rot: -4 };
+// shown while the LLM works (eyes up and to the side, mouth pushed aside)
+const THINKING_POSE = { gx: 0.55, gy: -0.85, curve: -1.5, browAsym: 6, brow: -2, rot: -5, mouthX: 5, yaw: 0.12 };
 
 // ---------------------------------------------------------------- appearance
 const LOOKS = {
   cautious: {
-    x: 250, skin: '#f1c7a5', skinShade: '#dba886', hair: '#d9d9d9', suit: '#2f3a4f', shirt: '#ffffff', tie: '#7a1f2b',
-    hairStyle: 'bald', glasses: true, beard: false, face: { rx: 74, ry: 86 },
+    x: 215, skin: '#f1c4a0', shade: '#d9a07a', lid: '#e3ae88', blush: '#e98b7f', hair: '#c4c7cf', hairShade: '#a9adb6',
+    brow: '#8a8d94', browW: 8, face: { rx: 96, ry: 108, jaw: 0.64 }, hairStyle: 'bald', glasses: true,
+    outfit: 'suit', suit: '#35425f', suitShade: '#29344d', shirt: '#f4f1ea', tie: '#b23b40', prop: 'mug',
   },
   numbers: {
-    x: 600, skin: '#8d5a3b', skinShade: '#744629', hair: '#1f1612', suit: '#5b2a6e', shirt: '#f3e9d6', tie: null,
-    hairStyle: 'curly', glasses: false, earrings: true, face: { rx: 70, ry: 84 },
+    x: 600, skin: '#c68b5e', shade: '#a66c45', lid: '#b47a50', blush: '#b4584b', hair: '#2b1d18', hairShade: '#3d2a22',
+    brow: '#2b1d18', browW: 8, face: { rx: 88, ry: 104, jaw: 0.52 }, hairStyle: 'bob', earrings: true,
+    outfit: 'blazer', suit: '#2e7466', suitShade: '#245d52', shirt: '#f1e4d3', prop: 'laptop',
   },
   vision: {
-    x: 950, skin: '#f6d2b8', skinShade: '#e2b293', hair: '#c4552b', suit: '#3f6f5e', shirt: '#dfeee8', tie: null,
-    hairStyle: 'swoop', glasses: false, freckles: true, face: { rx: 68, ry: 82 }, hoodie: true,
+    x: 985, skin: '#f7d8bb', shade: '#e3b28c', lid: '#efc5a2', blush: '#ef9883', hair: '#c9652d', hairShade: '#a8501f',
+    brow: '#a8502a', browW: 9, face: { rx: 90, ry: 100, jaw: 0.56 }, hairStyle: 'curly', freckles: true,
+    outfit: 'sweater', suit: '#5f4e8a', suitShade: '#4c3d73', shirt: '#4a3b70', prop: 'coffee',
   },
 };
 
 const NS = 'http://www.w3.org/2000/svg';
-const HEAD_Y = 225;   // head centre
-const NECK_Y = 318;   // head rotates around this point
-const EYE_Y = 218, EYE_DX = 29, BROW_Y = 190, MOUTH_Y = 272;
+const VB_W = 1200, VB_H = 620;
+const HEAD_Y = 242;     // head centre
+const NECK_PIVOT = 342; // the head rolls around this point
+const EYE_Y = 236, EYE_DX = 34, EYE_RX = 17, EYE_RY = 19;
+const BROW_Y = 203, NOSE_Y = 262, MOUTH_Y = 298;
+const DESK_Y = 466;
 
 function el(tag, attrs = {}, parent) {
   const e = document.createElementNS(NS, tag);
@@ -80,126 +110,261 @@ function el(tag, attrs = {}, parent) {
   return e;
 }
 
-function hairBack(g, L) {
-  if (L.hairStyle === 'curly') {
-    for (let i = 0; i < 16; i++) {
-      const a = Math.PI * (0.95 + i / 15 * 1.1);
-      el('circle', { cx: Math.cos(a) * 82, cy: HEAD_Y - 8 + Math.sin(a) * 88, r: 30, fill: L.hair }, g);
-    }
-    el('ellipse', { cx: 0, cy: HEAD_Y + 10, rx: 92, ry: 80, fill: L.hair }, g);
-  }
+// deterministic random, so the skyline looks the same every time
+function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+
+function facePath(rx, ry, jaw, cy) {
+  const k = 0.5523;
+  return `M0 ${cy - ry} C${k * rx} ${cy - ry} ${rx} ${cy - k * ry} ${rx} ${cy} ` +
+    `C${rx} ${cy + 0.55 * ry} ${jaw * rx} ${cy + 0.98 * ry} 0 ${cy + ry} ` +
+    `C${-jaw * rx} ${cy + 0.98 * ry} ${-rx} ${cy + 0.55 * ry} ${-rx} ${cy} ` +
+    `C${-rx} ${cy - k * ry} ${-k * rx} ${cy - ry} 0 ${cy - ry} Z`;
 }
 
-function hairFront(g, L) {
-  if (L.hairStyle === 'bald') {
-    el('path', { d: `M-74 ${HEAD_Y - 10} q-6 -38 18 -52 q-10 30 -6 62 z`, fill: L.hair }, g);
-    el('path', { d: `M74 ${HEAD_Y - 10} q6 -38 -18 -52 q10 30 6 62 z`, fill: L.hair }, g);
-  } else if (L.hairStyle === 'curly') {
-    for (let i = 0; i < 9; i++) {
-      const x = -60 + i * 15;
-      el('circle', { cx: x, cy: HEAD_Y - 80 + Math.abs(x) * 0.25, r: 19, fill: L.hair }, g);
-    }
-  } else if (L.hairStyle === 'swoop') {
+// ---------------------------------------------------------------- hair
+function drawHairBack(g, L) {
+  const H = HEAD_Y;
+  if (L.hairStyle === 'bob') {
     el('path', {
-      d: `M-70 ${HEAD_Y - 20} C-78 ${HEAD_Y - 100} 40 ${HEAD_Y - 130} 74 ${HEAD_Y - 40} C60 ${HEAD_Y - 70} 20 ${HEAD_Y - 78} -10 ${HEAD_Y - 62} C-30 ${HEAD_Y - 52} -55 ${HEAD_Y - 45} -70 ${HEAD_Y - 20} z`,
+      d: `M-116 ${H + 96} C-126 ${H + 40} -128 ${H - 20} -112 ${H - 62} C-92 ${H - 122} -40 ${H - 140} 0 ${H - 140} ` +
+        `C40 ${H - 140} 92 ${H - 122} 112 ${H - 62} C128 ${H - 20} 126 ${H + 40} 116 ${H + 96} ` +
+        `C108 ${H + 116} 76 ${H + 118} 62 ${H + 104} L-62 ${H + 104} C-76 ${H + 118} -108 ${H + 116} -116 ${H + 96} Z`,
       fill: L.hair,
     }, g);
+  } else if (L.hairStyle === 'curly') {
+    // a ring of curls around the top and sides of the head
+    for (let i = 0; i <= 12; i++) {
+      const a = Math.PI * (0.92 + i / 12 * 1.16);
+      el('circle', { cx: Math.cos(a) * 98, cy: H - 12 + Math.sin(a) * 104, r: 34, fill: L.hair }, g);
+    }
+    for (let i = 0; i <= 6; i++) {
+      const a = Math.PI * (1.1 + i / 6 * 0.8);
+      el('circle', { cx: Math.cos(a) * 92 + 6, cy: H - 20 + Math.sin(a) * 100, r: 13, fill: L.hairShade }, g);
+    }
   }
 }
 
+function drawHairFront(g, L) {
+  const H = HEAD_Y;
+  if (L.hairStyle === 'bald') {
+    for (const s of [-1, 1]) {
+      el('ellipse', { cx: s * (L.face.rx + 4), cy: H - 16, rx: 25, ry: 38, fill: L.hair }, g);
+      el('ellipse', { cx: s * (L.face.rx - 4), cy: H - 30, rx: 14, ry: 22, fill: L.hairShade, opacity: 0.6 }, g);
+    }
+    // a bit of shine on the head
+    el('ellipse', { cx: -30, cy: H - 80, rx: 28, ry: 11, fill: '#fff', opacity: 0.22, transform: `rotate(-18 -30 ${H - 80})` }, g);
+  } else if (L.hairStyle === 'bob') {
+    el('path', {
+      d: `M-94 ${H + 8} C-100 ${H - 70} -60 ${H - 118} 0 ${H - 118} C60 ${H - 118} 100 ${H - 70} 94 ${H + 8} ` +
+        `C88 ${H - 30} 72 ${H - 62} 34 ${H - 76} C0 ${H - 58} -50 ${H - 62} -74 ${H - 40} C-84 ${H - 28} -90 ${H - 10} -94 ${H + 8} Z`,
+      fill: L.hair,
+    }, g);
+    el('path', { d: `M28 ${H - 104} C10 ${H - 92} -30 ${H - 86} -56 ${H - 70}`, stroke: L.hairShade, 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round' }, g);
+  } else if (L.hairStyle === 'curly') {
+    for (const x of [-72, -38, 0, 38, 72]) {
+      el('circle', { cx: x, cy: H - 90 + (x / 72) ** 2 * 26, r: 28, fill: L.hair }, g);
+    }
+    for (const s of [-1, 1]) el('circle', { cx: s * 82, cy: H - 46, r: 24, fill: L.hair }, g);
+    for (const [x, y] of [[-50, H - 104], [14, H - 112], [56, H - 96]])
+      el('circle', { cx: x, cy: y, r: 9, fill: L.hairShade }, g);
+  }
+}
+
+// ---------------------------------------------------------------- clothes and props
+function drawBody(g, L) {
+  // neck
+  el('rect', { x: -25, y: 318, width: 50, height: 84, rx: 14, fill: L.shade }, g);
+  el('ellipse', { cx: 0, cy: 338, rx: 26, ry: 10, fill: '#00000022' }, g);
+  // torso
+  el('path', {
+    d: `M-162 ${DESK_Y + 60} C-162 432 -130 398 -54 390 L54 390 C130 398 162 432 162 ${DESK_Y + 60} Z`, fill: L.suit,
+  }, g);
+  if (L.outfit === 'suit') {
+    el('path', { d: 'M-36 389 L0 456 L36 389 Z', fill: L.shirt }, g);
+    el('path', { d: 'M-36 389 L-6 450 L-26 460 L-62 395 Z', fill: L.suitShade }, g);
+    el('path', { d: 'M36 389 L6 450 L26 460 L62 395 Z', fill: L.suitShade }, g);
+    el('path', { d: 'M-10 396 L10 396 L15 452 L0 472 L-15 452 Z', fill: L.tie }, g);
+    el('path', { d: 'M-10 396 L10 396 L7 408 L-7 408 Z', fill: '#00000026' }, g);
+  } else if (L.outfit === 'blazer') {
+    el('path', { d: 'M-40 389 L0 452 L40 389 Z', fill: L.shirt }, g);
+    el('path', { d: 'M-40 389 L-4 448 L-24 462 L-66 396 Z', fill: L.suitShade }, g);
+    el('path', { d: 'M40 389 L4 448 L24 462 L66 396 Z', fill: L.suitShade }, g);
+    el('path', { d: 'M-24 392 Q0 424 24 392', stroke: '#e3b64e', 'stroke-width': 2.5, fill: 'none' }, g);
+    el('circle', { cx: 0, cy: 409, r: 4, fill: '#e3b64e' }, g);
+  } else if (L.outfit === 'sweater') {
+    el('ellipse', { cx: 0, cy: 393, rx: 52, ry: 17, fill: L.shirt }, g);
+    el('path', { d: 'M-34 392 Q0 410 34 392', stroke: L.suitShade, 'stroke-width': 3, fill: 'none' }, g);
+  }
+}
+
+function drawProp(g, L) {
+  const y = DESK_Y + 18; // where things stand on the desk
+  if (L.prop === 'mug') {
+    el('ellipse', { cx: 108, cy: y, rx: 22, ry: 5, fill: '#00000033' }, g);
+    el('path', { d: `M126 ${y - 30} q18 2 16 14 q-2 10 -16 10`, stroke: '#e9e2d6', 'stroke-width': 6, fill: 'none' }, g);
+    el('rect', { x: 90, y: y - 40, width: 38, height: 40, rx: 5, fill: '#efe8dc' }, g);
+    el('rect', { x: 90, y: y - 28, width: 38, height: 8, fill: '#b23b40' }, g);
+    // notepad and pen
+    el('path', { d: `M-140 ${y} L-60 ${y} L-70 ${y - 9} L-132 ${y - 9} Z`, fill: '#f2d76b' }, g);
+    el('path', { d: `M-120 ${y - 6} L-62 ${y - 13}`, stroke: '#23304a', 'stroke-width': 4, 'stroke-linecap': 'round' }, g);
+  } else if (L.prop === 'laptop') {
+    el('path', { d: `M-150 ${y} L-46 ${y} L-52 ${y - 6} L-144 ${y - 6} Z`, fill: '#9aa1ae' }, g);
+    el('rect', { x: -140, y: y - 70, width: 88, height: 64, rx: 6, fill: '#c9ced8' }, g);
+    el('rect', { x: -140, y: y - 70, width: 88, height: 64, rx: 6, fill: 'none', stroke: '#aeb4c0', 'stroke-width': 2 }, g);
+    el('circle', { cx: -96, cy: y - 38, r: 7, fill: '#e3e7ee' }, g);
+  } else if (L.prop === 'coffee') {
+    el('ellipse', { cx: 112, cy: y, rx: 20, ry: 5, fill: '#00000033' }, g);
+    el('path', { d: `M95 ${y - 46} L129 ${y - 46} L124 ${y} L100 ${y} Z`, fill: '#f4efe6' }, g);
+    el('path', { d: `M97 ${y - 32} L127 ${y - 32} L125 ${y - 16} L99 ${y - 16} Z`, fill: '#c9652d' }, g);
+    el('rect', { x: 92, y: y - 53, width: 40, height: 9, rx: 4, fill: '#3a3550' }, g);
+    // phone lying on the desk
+    el('path', { d: `M-136 ${y} L-82 ${y} L-88 ${y - 7} L-130 ${y - 7} Z`, fill: '#2a2d3a' }, g);
+  }
+}
+
+// ---------------------------------------------------------------- one investor
 function buildInvestor(svg, id, defs) {
   const L = LOOKS[id];
   const root = el('g', { class: 'investor', 'data-id': id, transform: `translate(${L.x} 0)` }, svg);
-  const lean = el('g', {}, root);
+  const body = el('g', {}, root);
+  drawBody(body, L);
 
-  // torso
-  const torso = el('g', {}, lean);
-  el('path', { d: 'M-150 470 C-150 370 -110 338 -40 330 L40 330 C110 338 150 370 150 470 Z', fill: L.suit }, torso);
-  if (L.hoodie) {
-    el('path', { d: 'M-48 330 Q0 382 48 330 L36 326 Q0 360 -36 326 Z', fill: L.shirt }, torso);
-  } else {
-    el('path', { d: 'M-36 330 L0 400 L36 330 Z', fill: L.shirt }, torso);
-    el('path', { d: 'M-36 330 L-8 378 L-30 392 L-52 336 Z', fill: L.suit, stroke: '#00000033', 'stroke-width': 2 }, torso);
-    el('path', { d: 'M36 330 L8 378 L30 392 L52 336 Z', fill: L.suit, stroke: '#00000033', 'stroke-width': 2 }, torso);
-    if (L.tie) el('path', { d: 'M-8 338 L8 338 L12 400 L0 414 L-12 400 Z', fill: L.tie }, torso);
+  const head = el('g', {}, body);
+  const hairBack = el('g', {}, head);
+  drawHairBack(hairBack, L);
+
+  // ears (move against the head turn, for depth)
+  const ears = el('g', {}, head);
+  if (L.hairStyle !== 'bob') {
+    for (const s of [-1, 1]) {
+      el('ellipse', { cx: s * (L.face.rx - 3), cy: HEAD_Y + 12, rx: 15, ry: 22, fill: L.skin }, ears);
+      el('path', { d: `M${s * (L.face.rx + 3)} ${HEAD_Y + 2} q${s * 6} 10 0 22`, stroke: L.shade, 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' }, ears);
+    }
   }
-  el('rect', { x: -20, y: 296, width: 40, height: 40, rx: 12, fill: L.skinShade }, torso); // neck
-
-  // head
-  const head = el('g', {}, lean);
-  hairBack(head, L);
-  el('ellipse', { cx: -L.face.rx + 2, cy: HEAD_Y + 8, rx: 13, ry: 19, fill: L.skinShade }, head);
-  el('ellipse', { cx: L.face.rx - 2, cy: HEAD_Y + 8, rx: 13, ry: 19, fill: L.skinShade }, head);
   if (L.earrings) {
-    el('circle', { cx: -L.face.rx + 2, cy: HEAD_Y + 32, r: 6, fill: '#e8b93a' }, head);
-    el('circle', { cx: L.face.rx - 2, cy: HEAD_Y + 32, r: 6, fill: '#e8b93a' }, head);
+    for (const s of [-1, 1]) {
+      el('circle', { cx: s * (L.face.rx + 5), cy: HEAD_Y + 42, r: 7.5, fill: '#e8bc4f', stroke: '#b8872a', 'stroke-width': 1.5 }, ears);
+    }
   }
-  el('ellipse', { cx: 0, cy: HEAD_Y, rx: L.face.rx, ry: L.face.ry, fill: L.skin }, head);
-  hairFront(head, L);
-  if (L.freckles) {
-    for (const [x, y] of [[-34, 246], [-26, 252], [-40, 252], [34, 246], [26, 252], [40, 252]])
-      el('circle', { cx: x, cy: y, r: 2, fill: '#c98a62' }, head);
-  }
-  // cheeks
-  const cheekL = el('ellipse', { cx: -42, cy: 254, rx: 13, ry: 8, fill: '#e0787866' }, head);
-  const cheekR = el('ellipse', { cx: 42, cy: 254, rx: 13, ry: 8, fill: '#e0787866' }, head);
 
-  // eyes: white, pupil, upper lid and lower lid, clipped to the eye shape
+  el('path', { d: facePath(L.face.rx, L.face.ry, L.face.jaw, HEAD_Y), fill: L.skin }, head);
+
+  // eyes, brows, nose, mouth (+ glasses, cheeks, freckles) move together
+  const feat = el('g', {}, head);
+  const cheeks = [-1, 1].map(s => el('ellipse', { cx: s * 52, cy: 278, rx: 17, ry: 10, fill: L.blush, opacity: 0.25 }, feat));
+  if (L.freckles) {
+    for (const [x, y] of [[-30, 266], [-40, 272], [-22, 274], [30, 266], [40, 272], [22, 274], [-34, 280], [34, 280]])
+      el('circle', { cx: x, cy: y, r: 2.2, fill: '#cf8a63' }, feat);
+  }
+
   const eyes = [];
   for (const side of [-1, 1]) {
     const cx = side * EYE_DX;
-    const clipId = `clip-${id}-${side}`;
+    const clipId = `clip-${id}-${side}-${Math.random().toString(36).slice(2, 7)}`;
     const clip = el('clipPath', { id: clipId }, defs);
-    el('ellipse', { cx, cy: EYE_Y, rx: 13, ry: 14 }, clip);
-    const eg = el('g', { 'clip-path': `url(#${clipId})` }, head);
-    el('ellipse', { cx, cy: EYE_Y, rx: 13, ry: 14, fill: '#fff' }, eg);
-    const pupil = el('circle', { cx, cy: EYE_Y, r: 7.5, fill: '#2a1d17' }, eg);
-    const glint = el('circle', { cx: cx + 2.5, cy: EYE_Y - 3, r: 2.2, fill: '#fff' }, eg);
-    const upper = el('rect', { x: cx - 16, y: EYE_Y - 44, width: 32, height: 30, fill: L.skin }, eg);
-    const lower = el('rect', { x: cx - 16, y: EYE_Y + 14, width: 32, height: 30, fill: L.skin }, eg);
-    el('ellipse', { cx, cy: EYE_Y, rx: 13, ry: 14, fill: 'none', stroke: '#2a1d1755', 'stroke-width': 1.5 }, head);
-    eyes.push({ cx, pupil, glint, upper, lower });
+    el('ellipse', { cx, cy: EYE_Y, rx: EYE_RX, ry: EYE_RY }, clip);
+    const eg = el('g', { 'clip-path': `url(#${clipId})` }, feat);
+    el('ellipse', { cx, cy: EYE_Y, rx: EYE_RX, ry: EYE_RY, fill: '#fff' }, eg);
+    const pupil = el('circle', { cx, cy: EYE_Y, r: 9, fill: '#211819' }, eg);
+    const glint = el('circle', { cx: cx + 3, cy: EYE_Y - 4, r: 3, fill: '#fff' }, eg);
+    const upper = el('path', { fill: L.lid }, eg);
+    const lash = el('path', { stroke: '#3a2620', 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' }, eg);
+    const lower = el('path', { fill: L.skin }, eg);
+    el('ellipse', { cx, cy: EYE_Y, rx: EYE_RX, ry: EYE_RY, fill: 'none', stroke: '#3a262044', 'stroke-width': 1.5 }, feat);
+    eyes.push({ cx, pupil, glint, upper, lash, lower });
   }
 
-  // brows
   const brows = [-1, 1].map(side => el('path', {
-    d: `M${side * EYE_DX - 17} 0 Q${side * EYE_DX} -5 ${side * EYE_DX + 17} 0`,
-    stroke: L.hairStyle === 'bald' ? '#8c8c8c' : L.hair, 'stroke-width': 7, 'stroke-linecap': 'round', fill: 'none',
-  }, head));
+    d: 'M-19 3 Q0 -6 19 3', stroke: L.brow, 'stroke-width': L.browW, 'stroke-linecap': 'round', fill: 'none',
+  }, feat));
 
-  // nose
-  el('path', { d: `M0 ${EYE_Y + 10} Q-9 ${EYE_Y + 34} -2 ${EYE_Y + 38} Q4 ${EYE_Y + 40} 8 ${EYE_Y + 36}`,
-    stroke: L.skinShade, 'stroke-width': 4, fill: 'none', 'stroke-linecap': 'round' }, head);
+  el('path', { d: `M5 ${NOSE_Y - 16} Q-9 ${NOSE_Y + 2} 2 ${NOSE_Y + 8}`, stroke: L.shade, 'stroke-width': 4.5, fill: 'none', 'stroke-linecap': 'round' }, feat);
 
-  // mouth
-  const mouth = el('path', { fill: '#5a1f1f', stroke: '#3b1414', 'stroke-width': 4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, head);
+  // mouth: dark inside, teeth clipped to the inside, and the lip line
+  const mouthClipId = `mclip-${id}-${Math.random().toString(36).slice(2, 7)}`;
+  const mouthClip = el('clipPath', { id: mouthClipId }, defs);
+  const mouthClipPath = el('path', {}, mouthClip);
+  const mouthInner = el('path', { fill: '#5c1f22' }, feat);
+  const teeth = el('rect', { fill: '#fbf7f0', 'clip-path': `url(#${mouthClipId})` }, feat);
+  const tongue = el('ellipse', { fill: '#c2585a', 'clip-path': `url(#${mouthClipId})` }, feat);
+  const lips = el('path', { stroke: '#6b2a25', 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, feat);
 
   if (L.glasses) {
-    for (const side of [-1, 1])
-      el('circle', { cx: side * EYE_DX, cy: EYE_Y, r: 21, fill: '#ffffff18', stroke: '#2b2b2b', 'stroke-width': 4 }, head);
-    el('path', { d: `M-8 ${EYE_Y - 2} Q0 ${EYE_Y - 7} 8 ${EYE_Y - 2}`, stroke: '#2b2b2b', 'stroke-width': 4, fill: 'none' }, head);
+    for (const side of [-1, 1]) {
+      el('rect', { x: side * EYE_DX - 26, y: EYE_Y - 22, width: 52, height: 44, rx: 12, fill: '#ffffff14', stroke: '#26272b', 'stroke-width': 5 }, feat);
+      el('path', { d: `M${side * (EYE_DX + 26)} ${EYE_Y - 8} L${side * (L.face.rx - 4)} ${EYE_Y - 4}`, stroke: '#26272b', 'stroke-width': 4, 'stroke-linecap': 'round' }, feat);
+    }
+    el('path', { d: `M-8 ${EYE_Y - 6} Q0 ${EYE_Y - 11} 8 ${EYE_Y - 6}`, stroke: '#26272b', 'stroke-width': 4.5, fill: 'none' }, feat);
   }
 
-  return { id, L, root, lean, head, eyes, brows, mouth, cheeks: [cheekL, cheekR] };
+  const hairFront = el('g', {}, head);
+  drawHairFront(hairFront, L);
+
+  return { id, L, root, body, head, hairBack, hairFront, ears, feat, eyes, brows, cheeks, mouthClipPath, mouthInner, teeth, tongue, lips };
+}
+
+// ---------------------------------------------------------------- the room
+function drawBackdrop(svg, defs) {
+  const sky = el('linearGradient', { id: 'pr-sky', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  el('stop', { offset: 0, 'stop-color': '#1a2031' }, sky);
+  el('stop', { offset: 1, 'stop-color': '#252d43' }, sky);
+  el('rect', { x: 0, y: 0, width: VB_W, height: VB_H, fill: 'url(#pr-sky)' }, svg);
+
+  const moonGlow = el('radialGradient', { id: 'pr-moon' }, defs);
+  el('stop', { offset: 0, 'stop-color': '#3a4466', 'stop-opacity': 0.7 }, moonGlow);
+  el('stop', { offset: 1, 'stop-color': '#3a4466', 'stop-opacity': 0 }, moonGlow);
+  el('circle', { cx: 1090, cy: 92, r: 110, fill: 'url(#pr-moon)' }, svg);
+  el('circle', { cx: 1090, cy: 92, r: 44, fill: '#323b58' }, svg);
+
+  // skyline, two layers, a few lit windows
+  const r = rng(7);
+  for (const [fill, minH, maxH, step, winOp] of [['#212839', 140, 300, 70, 0.16], ['#283048', 90, 220, 95, 0.26]]) {
+    let x = -20;
+    while (x < VB_W) {
+      const w = step * (0.6 + r() * 0.7), h = minH + r() * (maxH - minH);
+      el('rect', { x, y: DESK_Y - h, width: w, height: h + 10, fill }, svg);
+      for (let wy = DESK_Y - h + 14; wy < DESK_Y - 16; wy += 18)
+        for (let wx = x + 8; wx < x + w - 10; wx += 16)
+          if (r() < 0.12) el('rect', { x: wx, y: wy, width: 7, height: 9, fill: '#f2cf7a', opacity: winOp }, svg);
+      x += w + 4 + r() * 18;
+    }
+  }
+
+  // soft light behind each investor, so they stand out from the night
+  const pool = el('radialGradient', { id: 'pr-pool', cx: 0.5, cy: 0.5, r: 0.5 }, defs);
+  el('stop', { offset: 0, 'stop-color': '#4a5679', 'stop-opacity': 0.55 }, pool);
+  el('stop', { offset: 1, 'stop-color': '#4a5679', 'stop-opacity': 0 }, pool);
+  for (const id of INVESTOR_IDS) el('ellipse', { cx: LOOKS[id].x, cy: 290, rx: 230, ry: 210, fill: 'url(#pr-pool)' }, svg);
 }
 
 function drawDesk(svg) {
-  el('rect', { x: 0, y: 455, width: 1200, height: 145, fill: 'var(--desk)' }, svg);
-  el('rect', { x: 0, y: 448, width: 1200, height: 14, fill: 'var(--desk-top)' }, svg);
+  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 26, fill: '#7d5739' }, svg);
+  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 3, fill: '#966b49' }, svg);
+  const props = el('g', {}, svg);
+  for (const id of INVESTOR_IDS) {
+    const g = el('g', { transform: `translate(${LOOKS[id].x} 0)` }, props);
+    drawProp(g, LOOKS[id]);
+  }
+  el('rect', { x: 0, y: DESK_Y + 26, width: VB_W, height: VB_H - DESK_Y - 26, fill: '#5a3e2b' }, svg);
+  el('rect', { x: 0, y: DESK_Y + 26, width: VB_W, height: 6, fill: '#00000030' }, svg);
   const plates = el('g', {}, svg);
   for (const id of INVESTOR_IDS) {
     const x = LOOKS[id].x;
-    el('path', { d: `M${x - 95} 540 L${x - 85} 500 L${x + 85} 500 L${x + 95} 540 Z`, fill: 'var(--plate)' }, plates);
-    const t = el('text', { x, y: 522, 'text-anchor': 'middle', class: 'plate-name' }, plates);
+    el('rect', { x: x - 104, y: 528, width: 208, height: 50, rx: 10, fill: '#00000033' }, plates);
+    el('rect', { x: x - 106, y: 524, width: 212, height: 50, rx: 10, fill: '#efe4cf' }, plates);
+    const t = el('text', { x, y: 547, 'text-anchor': 'middle', class: 'plate-name' }, plates);
     t.textContent = INVESTOR_INFO[id].name;
-    const r = el('text', { x, y: 536, 'text-anchor': 'middle', class: 'plate-role' }, plates);
-    r.textContent = INVESTOR_INFO[id].role;
+    const ro = el('text', { x, y: 565, 'text-anchor': 'middle', class: 'plate-role' }, plates);
+    ro.textContent = INVESTOR_INFO[id].role;
   }
 }
 
 // ---------------------------------------------------------------- animation engine
 const ease = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-const PARAMS = ['rot', 'hx', 'hy', 'brow', 'browTilt', 'browAsym', 'curve', 'open', 'lid', 'squint', 'gx', 'gy', 'lean'];
+const PARAMS = ['rot', 'hx', 'hy', 'pitch', 'yaw', 'brow', 'browTilt', 'browAsym', 'curve', 'open', 'mouthX',
+  'lid', 'squint', 'gx', 'gy', 'blush', 'lean'];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function sampleCue(frames, t) {
   const out = {};
@@ -221,29 +386,36 @@ class InvestorState {
     this.cueQueue = [];      // cues wait for the running one to finish (proposal: LLM cue waits for the nod)
     this.cur = null;         // {frames, start, resolve, label}
     this.leanTarget = 0; this.leanV = 0;
-    this.gazeTarget = { x: 0, y: 0 }; this.gaze = { x: 0, y: 0 };
+    this.gazeTarget = { x: 0, y: 0.1 }; this.gaze = { x: 0, y: 0.1 };
     this.thinkTarget = 0; this.think = 0;
-    this.level = 0;          // speech loudness 0..1 for lip-sync
-    this.nextBlink = performance.now() + 1500 + Math.random() * 3000; this.blinkStart = -1;
+    this.level = 0; this.levelS = 0; // speech loudness 0..1 for lip-sync (raw and smoothed)
+    this.disp = Object.fromEntries(PARAMS.map(p => [p, 0]));
+    this.nextBlink = performance.now() + 1200 + Math.random() * 3000; this.blinkStart = -1; this.blinkAgain = false;
+    this.sacc = { x: 0, y: 0 }; this.nextSacc = performance.now() + 800 + Math.random() * 2000;
     this.phase = Math.random() * 10;
+    this.verdict = null;
   }
 }
 
 export class Panel {
   constructor(container) {
-    this.svg = el('svg', { viewBox: '0 0 1200 600', class: 'panel-svg', role: 'img', 'aria-label': 'Three investors behind a desk' });
-    container.appendChild(this.svg);
+    this.svg = el('svg', { viewBox: `0 0 ${VB_W} ${VB_H}`, class: 'panel-svg', role: 'img', 'aria-label': 'Three investors behind a desk' });
+    if (container) container.appendChild(this.svg);
     const defs = el('defs', {}, this.svg);
-    el('rect', { x: 0, y: 0, width: 1200, height: 600, fill: 'var(--wall)' }, this.svg);
-    el('rect', { x: 0, y: 380, width: 1200, height: 80, fill: 'var(--wall-low)' }, this.svg);
+    drawBackdrop(this.svg, defs);
     this.inv = {};
     for (const id of INVESTOR_IDS) this.inv[id] = new InvestorState(buildInvestor(this.svg, id, defs));
     drawDesk(this.svg);
+    this.stamps = el('g', {}, this.svg);
     this.audioCtx = null;
     this.onCueShown = null; // callback(id, label, timestamp) - used for logging
+    this._last = performance.now();
     this._tick = this._tick.bind(this);
     requestAnimationFrame(this._tick);
   }
+
+  // move the same panel to another container (e.g. from the start page into the room)
+  mount(container) { container.appendChild(this.svg); }
 
   // ---- public API
   // onStart(timestampMs) is called when the cue actually starts playing (after any queued cue)
@@ -257,10 +429,10 @@ export class Panel {
   setThinking(id, on) { this.inv[id].thinkTarget = on ? 1 : 0; }
   setGaze(id, target) {
     const s = this.inv[id];
-    if (target === 'user' || !target) s.gazeTarget = { x: 0, y: 0.15 };
+    if (target === 'user' || !target) s.gazeTarget = { x: 0, y: 0.1 };
     else {
       const dx = LOOKS[target].x - LOOKS[id].x;
-      s.gazeTarget = { x: Math.sign(dx) * (Math.abs(dx) > 400 ? 1 : 0.85), y: 0.1 };
+      s.gazeTarget = { x: Math.sign(dx) * (Math.abs(dx) > 500 ? 1 : 0.85), y: 0.05 };
     }
   }
   lookAt(target) { // everyone except target looks at target; target looks at user
@@ -273,8 +445,21 @@ export class Panel {
       s.cueQueue = []; if (s.cur) { s.cur.resolve(); s.cur = null; }
       s.leanTarget = 0; s.thinkTarget = 0; s.level = 0;
     }
+    this.clearVerdicts();
     this.allLookAtUser();
   }
+
+  showVerdict(id, decision) {
+    const x = LOOKS[id].x;
+    const inn = decision === 'in';
+    const outer = el('g', { transform: `translate(${x + 70} 452) rotate(${inn ? -7 : 6})` }, this.stamps);
+    const g = el('g', { class: 'stamp' }, outer);
+    const col = inn ? '#2f9e6a' : '#d2483c';
+    el('rect', { x: -64, y: -27, width: 128, height: 54, rx: 10, fill: '#fbf6ec', stroke: col, 'stroke-width': 5 }, g);
+    const t = el('text', { x: 0, y: 10, 'text-anchor': 'middle', class: 'stamp-text', fill: col }, g);
+    t.textContent = inn ? "I'M IN" : "I'M OUT";
+  }
+  clearVerdicts() { this.stamps.replaceChildren(); }
 
   ensureAudio() {
     if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -282,7 +467,7 @@ export class Panel {
     return this.audioCtx;
   }
 
-  // play an mp3 (ArrayBuffer) with lip-sync; resolves when finished
+  // play audio (ArrayBuffer: mp3/wav) with lip-sync; resolves when finished
   async speak(id, arrayBuffer) {
     const ctx = this.ensureAudio();
     const buf = await ctx.decodeAudioData(arrayBuffer.slice(0));
@@ -305,32 +490,41 @@ export class Panel {
     });
   }
 
-  // fallback without audio file: the browser's own voice + simulated mouth movement
-  speakBrowser(id, text, voiceIndex = 0) {
+  // fallback without an audio file: the browser's own voice (see voices.js) + simulated mouth movement.
+  // opts: {voice: SpeechSynthesisVoice|null, rate, pitch}
+  speakBrowser(id, text, opts = {}) {
     const s = this.inv[id];
     return new Promise(resolve => {
       if (!('speechSynthesis' in window)) { resolve(); return; }
+      speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      const en = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
-      if (en.length) u.voice = en[voiceIndex % en.length];
-      u.pitch = [0.8, 1.15, 1.0][voiceIndex % 3] || 1;
-      let talking = true;
-      const loop = () => { if (!talking) return; s.level = 0.35 + 0.35 * Math.abs(Math.sin(performance.now() / 90)); requestAnimationFrame(loop); };
-      const done = () => { talking = false; s.level = 0; resolve(); };
+      if (opts.voice) { u.voice = opts.voice; u.lang = opts.voice.lang; }
+      u.rate = opts.rate || 1; u.pitch = opts.pitch || 1;
+      let talking = true, pulse = 0, sawBoundary = false;
+      u.onboundary = () => { pulse = 1; sawBoundary = true; };
+      const loop = () => {
+        if (!talking) return;
+        pulse *= 0.86;
+        const osc = Math.abs(Math.sin(performance.now() / 78));
+        s.level = sawBoundary ? 0.15 + 0.45 * pulse + 0.2 * osc : 0.3 + 0.35 * osc;
+        requestAnimationFrame(loop);
+      };
+      const done = () => { if (!talking) return; talking = false; s.level = 0; resolve(); };
       u.onend = done; u.onerror = done;
       speechSynthesis.speak(u); loop();
-      setTimeout(() => { if (talking) { speechSynthesis.cancel(); done(); } }, 20000);
+      setTimeout(() => { if (talking) { speechSynthesis.cancel(); done(); } }, 4000 + text.length * 120);
     });
   }
 
   // ---- render loop
   _tick(now) {
-    for (const id of INVESTOR_IDS) this._update(this.inv[id], now);
+    const dt = Math.min(100, now - this._last); this._last = now;
+    for (const id of INVESTOR_IDS) this._update(this.inv[id], now, dt);
     requestAnimationFrame(this._tick);
   }
 
-  _update(s, now) {
-    // start next queued cue
+  _update(s, now, dt) {
+    // start the next queued cue
     if (!s.cur && s.cueQueue.length) {
       s.cur = { ...s.cueQueue.shift(), start: now };
       if (s.cur.onStart) s.cur.onStart(Date.now());
@@ -342,72 +536,123 @@ export class Panel {
       p = sampleCue(s.cur.frames, t);
       if (t >= s.cur.frames[s.cur.frames.length - 1][0]) { s.cur.resolve(); s.cur = null; }
     }
-    // smooth layers
-    const k = 0.12;
-    s.leanV += (s.leanTarget - s.leanV) * k;
-    s.think += (s.thinkTarget - s.think) * 0.08;
-    s.gaze.x += (s.gazeTarget.x - s.gaze.x) * 0.15;
-    s.gaze.y += (s.gazeTarget.y - s.gaze.y) * 0.15;
 
-    const v = name => p[name] || 0;
+    // smooth layers (frame-rate independent)
+    const k = tau => 1 - Math.exp(-dt / tau);
+    s.leanV += (s.leanTarget - s.leanV) * k(220);
+    s.think += (s.thinkTarget - s.think) * k(180);
+    s.gaze.x += (s.gazeTarget.x - s.gaze.x) * k(110);
+    s.gaze.y += (s.gazeTarget.y - s.gaze.y) * k(110);
+    s.levelS += (s.level - s.levelS) * k(35);
     const th = s.think;
-    const rot = v('rot') + THINKING_POSE.rot * th;
-    const hx = v('hx') + s.gaze.x * 7;
-    const breath = Math.sin(now / 900 + s.phase) * 1.2;
-    const hy = v('hy') + breath;
-    const brow = v('brow') + THINKING_POSE.brow * th;
-    const browTilt = v('browTilt');
-    const browAsym = v('browAsym') + THINKING_POSE.browAsym * th;
-    const talk = s.level;
-    const curve = v('curve') + THINKING_POSE.curve * th;
-    const open = v('open') + talk * 16;
-    const gx = s.gaze.x + v('gx') + THINKING_POSE.gx * th;
-    const gy = s.gaze.y + v('gy') + THINKING_POSE.gy * th;
-    const lean = s.leanV;
+    const kc = k(40);
+    for (const name of PARAMS) {
+      const target = (p[name] || 0) + (THINKING_POSE[name] || 0) * th;
+      s.disp[name] += (target - s.disp[name]) * kc;
+    }
+    const d = s.disp;
 
-    // blink
+    // small idle life: eye movements, sway, breathing
+    if (now > s.nextSacc) {
+      s.sacc = REDUCED_MOTION ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 0.34, y: (Math.random() - 0.5) * 0.22 };
+      s.nextSacc = now + 900 + Math.random() * 2600;
+    }
+    const idle = REDUCED_MOTION ? 0 : 1;
+    const idleRoll = Math.sin(now / 1900 + s.phase) * 0.9 * idle;
+    const idleYaw = Math.sin(now / 2600 + s.phase * 1.7) * 0.05 * idle;
+    const breath = Math.sin(now / 950 + s.phase) * 1.3;
+
+    const gazeX = s.gaze.x + s.sacc.x * (1 - th);
+    const gazeY = s.gaze.y + s.sacc.y * (1 - th);
+    const yaw = d.yaw + gazeX * 0.35 + idleYaw;
+    const talk = s.levelS;
+    const pitch = d.pitch + talk * 0.18 * Math.sin(now / 130);
+    const rot = d.rot + idleRoll;
+    const hx = d.hx + yaw * 4;
+    const hy = d.hy + breath * 0.6 + pitch * 4;
+    const gx = clamp(gazeX + d.gx, -1, 1);
+    const gy = clamp(gazeY + d.gy, -1, 1);
+    const open = Math.max(0, d.open + talk * 15);
+    const curve = d.curve;
+    const lean = s.leanV + d.lean;
+
+    // blink, sometimes twice
     let blink = 0;
     if (s.blinkStart < 0 && now > s.nextBlink) s.blinkStart = now;
     if (s.blinkStart >= 0) {
-      const bt = (now - s.blinkStart) / 160;
+      const bt = (now - s.blinkStart) / 140;
       blink = bt < 1 ? Math.sin(bt * Math.PI) : 0;
-      if (bt >= 1) { s.blinkStart = -1; s.nextBlink = now + 2500 + Math.random() * 3500; }
+      if (bt >= 1) {
+        s.blinkStart = -1;
+        if (!s.blinkAgain && Math.random() < 0.18) { s.blinkAgain = true; s.nextBlink = now + 120; }
+        else { s.blinkAgain = false; s.nextBlink = now + 2400 + Math.random() * 3800; }
+      }
     }
-    const lid = Math.min(1, v('lid') + blink);
-    const squint = v('squint');
+    const lid = clamp(d.lid + blink, 0, 1);
+    const squint = clamp(d.squint, 0, 1);
 
     const P = s.parts;
-    // lean in = closer to the user: larger and a bit lower
-    P.lean.setAttribute('transform', `translate(0 ${lean * 14}) scale(${1 + lean * 0.07}) translate(0 ${-lean * 24})`);
-    P.head.setAttribute('transform', `translate(${hx} ${hy}) rotate(${rot} 0 ${NECK_Y})`);
+    // lean in = closer to the user: bigger and a bit lower
+    P.body.setAttribute('transform',
+      `translate(0 ${lean * 12 + breath * 0.4}) translate(0 ${HEAD_Y}) scale(${1 + lean * 0.075}) translate(0 ${-HEAD_Y})`);
+    P.head.setAttribute('transform', `translate(${hx} ${hy}) rotate(${rot} 0 ${NECK_PIVOT})`);
+    P.feat.setAttribute('transform', `translate(${yaw * 14} ${pitch * 9})`);
+    P.ears.setAttribute('transform', `translate(${-yaw * 7} ${-pitch * 3})`);
+    P.hairBack.setAttribute('transform', `translate(${-yaw * 4} ${-pitch})`);
+    P.hairFront.setAttribute('transform', `translate(${yaw * 5} ${pitch * 3})`);
 
     // eyes
     for (const e of P.eyes) {
-      const px = e.cx + Math.max(-1, Math.min(1, gx)) * 5.5;
-      const py = EYE_Y + Math.max(-1, Math.min(1, gy)) * 5;
+      const px = e.cx + gx * 6.5, py = EYE_Y + gy * 6;
       e.pupil.setAttribute('cx', px); e.pupil.setAttribute('cy', py);
-      e.glint.setAttribute('cx', px + 2.5); e.glint.setAttribute('cy', py - 3);
-      e.upper.setAttribute('y', EYE_Y - 44 + lid * 28);
-      e.lower.setAttribute('y', EYE_Y + 14 - squint * 11);
+      e.glint.setAttribute('cx', px + 3); e.glint.setAttribute('cy', py - 4);
+      const yU = EYE_Y - EYE_RY + lid * EYE_RY * 2;
+      const bow = 4 * (1 - lid);
+      e.upper.setAttribute('d', `M${e.cx - 22} ${EYE_Y - 44} L${e.cx + 22} ${EYE_Y - 44} L${e.cx + 22} ${yU} Q${e.cx} ${yU + bow} ${e.cx - 22} ${yU} Z`);
+      e.lash.setAttribute('d', `M${e.cx - 20} ${yU} Q${e.cx} ${yU + bow} ${e.cx + 20} ${yU}`);
+      e.lash.setAttribute('opacity', clamp((lid - 0.06) * 6, 0, 1));
+      const yL = EYE_Y + EYE_RY - squint * 17;
+      e.lower.setAttribute('d', `M${e.cx - 22} ${EYE_Y + 44} L${e.cx - 22} ${yL} Q${e.cx} ${yL - 8 * squint} ${e.cx + 22} ${yL} L${e.cx + 22} ${EYE_Y + 44} Z`);
     }
     // brows: side -1 is viewer-left; its inner end is on the right
     P.brows.forEach((b, i) => {
       const side = i === 0 ? -1 : 1;
-      const extra = side === -1 ? browAsym : 0;
-      b.setAttribute('transform',
-        `translate(0 ${BROW_Y + brow - extra}) rotate(${-side * browTilt} ${side * EYE_DX} 0)`);
+      const extra = side === -1 ? d.browAsym : 0;
+      b.setAttribute('transform', `translate(${side * EYE_DX} ${BROW_Y + d.brow - extra}) rotate(${-side * d.browTilt})`);
     });
-    // mouth: upper lip curve + lower lip curve (opens downward)
-    const w = 22 + Math.max(0, curve) * 0.6;
-    const c = curve * 1.4;
-    const corner = -Math.max(0, curve) * 0.35 + Math.max(0, -curve) * 0.5;
-    const o = Math.max(0, open);
-    const y0 = MOUTH_Y + corner;
-    P.mouth.setAttribute('d',
-      `M${-w} ${y0} Q0 ${MOUTH_Y + c} ${w} ${y0} Q0 ${MOUTH_Y + c + o * 2} ${-w} ${y0} Z`);
-    P.mouth.setAttribute('fill', o > 1.5 ? '#5a1f1f' : 'none');
-    // cheeks blush a little when smiling
-    const ch = 0.4 + Math.max(0, curve) / 14 * 0.6;
-    P.cheeks.forEach(e => e.setAttribute('opacity', ch));
+
+    // mouth
+    const mx = d.mouthX;
+    const w = 21 + Math.max(0, curve) * 0.75 - Math.max(0, -curve) * 0.15 - open * 0.12;
+    const cornerY = MOUTH_Y - curve * 0.45;
+    const ctrlU = MOUTH_Y + curve * 0.95;
+    const ctrlL = ctrlU + open * 2.3 + Math.max(0, curve) * 0.3;
+    const upper = `M${mx - w} ${cornerY} Q${mx} ${ctrlU} ${mx + w} ${cornerY}`;
+    if (open > 1.2) {
+      const inner = `${upper} Q${mx} ${ctrlL} ${mx - w} ${cornerY} Z`;
+      P.mouthInner.setAttribute('d', inner);
+      P.mouthClipPath.setAttribute('d', inner);
+      P.lips.setAttribute('d', inner);
+      P.mouthInner.setAttribute('opacity', 1);
+      const mid = (cornerY + ctrlU) / 2;
+      if (curve > 4) {
+        const th2 = Math.min(open * 0.6, 8);
+        P.teeth.setAttribute('x', mx - w); P.teeth.setAttribute('y', Math.min(cornerY, ctrlU) - 12);
+        P.teeth.setAttribute('width', w * 2); P.teeth.setAttribute('height', Math.max(0, mid + th2 - Math.min(cornerY, ctrlU) + 12));
+        P.teeth.setAttribute('opacity', 1);
+      } else P.teeth.setAttribute('opacity', 0);
+      const lowMid = (cornerY + ctrlL) / 2;
+      P.tongue.setAttribute('cx', mx); P.tongue.setAttribute('cy', lowMid + 2);
+      P.tongue.setAttribute('rx', w * 0.55); P.tongue.setAttribute('ry', Math.max(2, open * 0.7));
+      P.tongue.setAttribute('opacity', open > 4 ? 1 : 0);
+    } else {
+      P.lips.setAttribute('d', upper);
+      P.mouthInner.setAttribute('opacity', 0);
+      P.teeth.setAttribute('opacity', 0);
+      P.tongue.setAttribute('opacity', 0);
+    }
+    // cheeks blush a little when smiling and rise with smiling eyes
+    const blushOp = 0.22 + d.blush * 0.3 + Math.max(0, curve) / 14 * 0.2;
+    P.cheeks.forEach(c => { c.setAttribute('opacity', clamp(blushOp, 0, 0.85)); c.setAttribute('cy', 278 - squint * 5); });
   }
 }

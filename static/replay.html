@@ -2,56 +2,65 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cue Replay</title>
+<title>Replay - The Pitch Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-  <h1>Phase 2 — replay of cue moments</h1>
+  <header id="topbar"></header>
 
-  <section id="setup" class="card">
-    <div class="bar">
-      <label>Participant number <input id="pid" size="6"></label>
-      <label>Moments <select id="n"><option>4</option><option selected>5</option><option>6</option></select></label>
-      <button class="primary" id="load">Load log and start</button>
+  <section id="setup" class="panel-box" style="max-width:720px;margin-top:20px">
+    <h1 style="font-size:40px;margin-bottom:12px">Replay</h1>
+    <p class="muted">You'll see a few moments from your session again, each with the line you had just said.
+      For each one, tell us what you think the investor was thinking.</p>
+    <div class="row" style="margin-top:18px">
+      <label class="field">Participant number <input id="pid" autocomplete="off" style="width:120px;font-weight:700"></label>
+      <label class="field">Moments <select id="n"><option>4</option><option selected>5</option><option>6</option></select></label>
+      <span class="spacer"></span>
+      <button class="primary big" id="load">Start the replay</button>
     </div>
-    <p class="muted">Picks the first time each cue type appeared, plus random other moments, from this participant's log.
-      Each moment is shown with the line the participant had just said. No recording of the participant is shown.</p>
-    <p id="err" class="muted" style="color:var(--danger)"></p>
+    <p class="faint" style="margin-top:12px">Picks the first time each kind of face appeared, then random other moments.
+      No recording of the participant is shown.</p>
+    <p id="err" class="notice error hidden"></p>
   </section>
 
   <section id="run" class="hidden">
-    <div class="bar"><span class="status">Moment <span id="num"></span> of <span id="tot"></span></span>
-      <span class="muted" id="phase"></span></div>
-    <div class="stage" id="stage"></div>
-    <div class="caption" id="caption"></div>
-    <div class="card">
-      <p><b>Ask:</b> “What do you think <span id="who"></span> was thinking here?” — and: “What did you do when you saw that?”</p>
-      <textarea id="answer" placeholder="Type what the participant says, in their words"></textarea>
-      <div class="bar"><button id="again">Show again</button><button class="primary" id="next">Save and next</button></div>
+    <div class="roombar"><span class="timer" id="count"></span><span class="status" id="phase"></span>
+      <span class="spacer"></span><button id="again" class="ghost">Show it again</button></div>
+    <div class="run-grid">
+      <div><div class="stage" id="stage"></div>
+        <div class="desk"><div class="caption" id="caption"></div></div></div>
+      <div class="panel-box answer-box hidden" id="answer"></div>
     </div>
   </section>
 
-  <section id="done" class="card hidden">
-    <h2>Replay done</h2>
-    <p>Now the short interview (2 questions on turn-taking, 2 on how it felt) and the SUS.</p>
-    <div class="bar"><button class="primary" id="csv">Download coding sheet (CSV)</button></div>
+  <section id="done" class="panel-box hidden" style="max-width:720px;margin-top:20px">
+    <h1 style="font-size:40px;margin-bottom:12px">Replay done</h1>
+    <p class="muted">Next: the questionnaire.</p>
+    <div class="row"><a class="btn primary" id="next" href="survey.html">Go to the questionnaire</a>
+      <button id="csv">Download these answers (CSV)</button></div>
   </section>
 </main>
 <script type="module">
 import { Panel, INVESTOR_INFO } from './investors.js';
-import { api, showCaption, makeLogger, downloadCSV, sleep, shuffle } from './common.js';
+import { api, showCaption, makeLogger, downloadCSV, sleep, shuffle, renderTopbar, params, answerCard, autoCode } from './common.js';
+
+renderTopbar('test.html');
 const $ = id => document.getElementById(id);
 const CUES = ['nod', 'tilt', 'frown', 'smile'];
+const fromTest = params().get('from') === 'test';
+const openFirst = params().get('open') !== '0';
 let panel, moments = [], i = 0, rows = [], pid, log;
 
-$('pid').value = new URLSearchParams(location.search).get('p') || '';
+$('pid').value = params().get('p') || '';
 
 $('load').onclick = async () => {
   pid = $('pid').value.trim();
   let events;
   try { events = await api(`/api/log/${encodeURIComponent(pid)}`); }
-  catch { $('err').textContent = 'No log found for this participant number.'; return; }
+  catch { return fail('No session found for this participant number. Run the pitch session first.'); }
   // every LLM-chosen cue is a candidate moment (rule-based pause nods are not)
   const cands = [];
   for (const e of events) {
@@ -59,48 +68,53 @@ $('load').onclick = async () => {
     for (const [inv, label] of Object.entries(e.cues || {}))
       if (CUES.includes(label)) cands.push({ investor: inv, cue: label, line: e.line, phase: e.phase, t: e.t });
   }
-  if (!cands.length) { $('err').textContent = 'This log has no cue moments.'; return; }
+  if (!cands.length) return fail('This session has no investor reactions to replay.');
   const n = +$('n').value;
   const picked = [];
   for (const c of CUES) { const first = cands.find(x => x.cue === c); if (first) picked.push(first); }
   for (const c of shuffle(cands.filter(x => !picked.includes(x)))) { if (picked.length >= n) break; picked.push(c); }
   moments = picked.slice(0, n).sort((a, b) => a.t - b.t); // in the order they happened
   log = makeLogger(pid);
-  log('replay_start', { moments });
+  log('replay_start', { moments, open_first: openFirst });
   $('setup').classList.add('hidden'); $('run').classList.remove('hidden');
-  $('tot').textContent = moments.length;
   panel = new Panel($('stage'));
   showMoment();
 };
+function fail(msg) { $('err').textContent = msg; $('err').classList.remove('hidden'); }
 
 async function play(m) {
-  $('again').disabled = $('next').disabled = true;
+  $('again').disabled = true;
   panel.reset();
   showCaption($('caption'), 'user', m.line);
   await sleep(1500);
   await panel.cue(m.investor, m.cue);
-  $('again').disabled = $('next').disabled = false;
-  $('answer').focus();
+  await sleep(300);
+  $('again').disabled = false;
 }
-function showMoment() {
+async function showMoment() {
   const m = moments[i];
-  $('num').textContent = i + 1;
-  $('phase').textContent = m.phase === 'pitch' ? '· during your pitch' : '· during the questions';
-  $('who').textContent = INVESTOR_INFO[m.investor].name;
-  $('answer').value = '';
-  play(m);
-}
-$('again').onclick = () => play(moments[i]);
-$('next').onclick = () => {
-  const m = moments[i];
+  $('count').textContent = `Moment ${i + 1} of ${moments.length}`;
+  $('phase').textContent = m.phase === 'pitch' ? 'During your pitch' : 'During the questions';
+  $('answer').classList.add('hidden');
+  await play(m);
+  $('answer').classList.remove('hidden');
+  $('answer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const a = await answerCard($('answer'), { who: INVESTOR_INFO[m.investor].name, seed: pid + i, openFirst, askDid: true });
   const row = { participant: pid, moment: i + 1, phase: m.phase, investor: m.investor, cue_shown: m.cue, line: m.line,
-    answer: $('answer').value.trim(), code_A: '', code_B: '', code_final: '', misread_cause: '' };
+    choice: a.choice, choice_text: a.choice_text, own_words: a.own_words, did: a.did, code_auto: autoCode(m.cue, a.choice),
+    code_A: '', code_B: '', code_final: '', misread_cause: '' };
   rows.push(row); log('replay_answer', row);
   i++;
   if (i < moments.length) showMoment();
-  else { $('run').classList.add('hidden'); $('done').classList.remove('hidden'); log('replay_end'); }
-};
-$('csv').onclick = () => downloadCSV(`phase2_${pid}.csv`, rows);
+  else {
+    await log('replay_end');
+    if (fromTest) { location.href = `test.html?p=${encodeURIComponent(pid)}`; return; }
+    $('run').classList.add('hidden'); $('done').classList.remove('hidden');
+    $('next').href = `survey.html?p=${encodeURIComponent(pid)}`;
+  }
+}
+$('again').onclick = () => play(moments[i]);
+$('csv').onclick = () => downloadCSV(`replay_${pid}.csv`, rows);
 </script>
 </body>
 </html>

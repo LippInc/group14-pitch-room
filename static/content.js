@@ -1,27 +1,27 @@
 // Study content: startup cards (phase 2) and pitch-line clips (phase 1).
-// Edit freely - nothing else depends on the exact wording.
+// Edit freely - nothing else depends on the exact wording. `hue` is the colour band on the card.
 
 export const STARTUPS = [
   {
-    id: 'studynest', name: 'StudyNest',
+    id: 'studynest', hue: '#5b8def', name: 'StudyNest',
     pitch: 'An app that matches students with quiet study spots and study partners in their own building.',
     facts: ['Launched 4 months ago in Leiden', '200 paying users at €3 per month', 'Team: 2 developers, 1 designer',
       'Competitors: university library booking system', 'Asking: €50,000 for 10%'],
   },
   {
-    id: 'fridgeshare', name: 'FridgeShare',
+    id: 'fridgeshare', hue: '#4cc38a', name: 'FridgeShare',
     pitch: 'A smart shared-fridge sticker system so student houses stop wasting and stealing each other\'s food.',
     facts: ['Pilot in 12 student houses', 'Food waste down 30% in the pilot', 'Hardware cost €8 per sticker set',
       'No revenue yet', 'Asking: €80,000 for 15%'],
   },
   {
-    id: 'bikedoc', name: 'BikeDoc',
+    id: 'bikedoc', hue: '#f08a4b', name: 'BikeDoc',
     pitch: 'A van that repairs your bike at your door within 2 hours, booked through an app.',
     facts: ['1 van, 300 repairs so far', 'Average repair €25, cost €17', 'Team: 1 mechanic, 2 students',
       'Big bike shops are starting similar services', 'Asking: €120,000 for 20%'],
   },
   {
-    id: 'plantpal', name: 'PlantPal',
+    id: 'plantpal', hue: '#9bc53d', name: 'PlantPal',
     pitch: 'A subscription that sends a new easy houseplant each month, with an AI that tells you when to water it.',
     facts: ['1,500 email sign-ups, 90 subscribers', '€14 per month', 'Plants delivered by post',
       'Growing 20% per month', 'Asking: €60,000 for 12%'],
