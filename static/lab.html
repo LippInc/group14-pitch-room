@@ -17,7 +17,7 @@
 </main>
 <script type="module">
 import { Panel, INVESTOR_IDS, INVESTOR_INFO } from './investors.js';
-import { renderTopbar, say, getStatus } from './common.js';
+import { renderTopbar, say, getStatus, fetchSpeech } from './common.js';
 import { describeVoices } from './voices.js';
 renderTopbar('lab.html');
 const panel = new Panel(document.getElementById('stage'));
@@ -26,6 +26,18 @@ const box = document.getElementById('controls');
 const LINES = { cautious: "What happens if a bigger company copies your idea next year?",
   numbers: "How much does it cost you to get one paying customer?", vision: "Who exactly has this problem, and how often?" };
 const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; return b; };
+// Start making the lines now: a new Kokoro line takes 5-15 s on a laptop, so it is ready by the first click.
+const ready = Object.fromEntries(INVESTOR_IDS.map(id => [id, fetchSpeech(id, LINES[id])]));
+async function sayLine(b, id) {
+  if (b.disabled) return;
+  panel.ensureAudio(); // inside the click, so the browser allows the sound
+  b.disabled = true; b.textContent = 'Getting the voice…';
+  try {
+    if (!(await ready[id])) ready[id] = fetchSpeech(id, LINES[id]); // first try failed: ask again
+    b.textContent = 'Speaking…';
+    await say(panel, id, LINES[id], null, ready[id]);
+  } finally { b.disabled = false; b.textContent = 'Say a line'; }
+}
 for (const id of INVESTOR_IDS) {
   const who = document.createElement('span'); who.className = 'who'; who.textContent = INVESTOR_INFO[id].name;
   who.style.color = INVESTOR_INFO[id].color;
@@ -34,7 +46,7 @@ for (const id of INVESTOR_IDS) {
     btn('Lean in', () => panel.setLean(id, !panel.inv[id].leanTarget)),
     btn('Thinking', () => panel.setThinking(id, !panel.inv[id].thinkTarget)),
     btn('Others look here', () => panel.lookAt(id)),
-    btn('Say a line', () => { panel.ensureAudio(); say(panel, id, LINES[id]); }),
+    btn('Say a line', e => sayLine(e.currentTarget, id)),
   );
   box.append(who, ...['nod', 'tilt', 'frown', 'smile'].map(c => btn(c[0].toUpperCase() + c.slice(1), () => panel.cue(id, c))), more);
 }

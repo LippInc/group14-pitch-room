@@ -57,6 +57,8 @@ for (const s of STARTUPS) {
   $('cards').appendChild(b);
 }
 const startupText = () => `${startup.name}: ${startup.pitch} Facts: ${startup.facts.join('; ')}`;
+const welcomeText = () => `Welcome. We're ready for your pitch on ${startup.name}. Go ahead whenever you're ready.`;
+let welcomeAudio = null; // made during the prepare time, so the room doesn't open in silence
 
 $('btn-prepare').onclick = async () => {
   pid = $('pid').value.trim() || 'P00';
@@ -70,6 +72,7 @@ $('btn-prepare').onclick = async () => {
     return;
   }
   log = makeLogger(pid);
+  welcomeAudio = fetchSpeech('numbers', welcomeText());
   log('session_start', { startup: startup.id, settings: SETTINGS, consent_checked: $('chk-consent').checked, headset_checked: $('chk-headset').checked });
   show('s-setup', false); show('s-prepare');
   $('my-card').innerHTML = `<div class="startup" style="--hue:${startup.hue}">${cardHTML(startup)}</div>`;
@@ -105,7 +108,7 @@ async function runRoom() {
   setStep('pitch');
   log('prepare_end');
   await sleep(800);
-  await say(panel, 'numbers', `Welcome. We're ready for your pitch on ${startup.name}. Go ahead whenever you're ready.`, $('caption'));
+  await say(panel, 'numbers', welcomeText(), $('caption'), welcomeAudio);
   await runPitch();
   setStep('qa');
   await runQA();

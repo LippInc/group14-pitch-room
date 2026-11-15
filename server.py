@@ -167,13 +167,25 @@ class QuestionReq(BaseModel):
     asked: list[str] = []
 
 
+# Practice-mode lines (no key). The voice warm-up below speaks them once at startup, so they play at once.
+FAKE_QUESTIONS = {"cautious": "What happens if a bigger company copies your idea next year?",
+                  "numbers": "How much does it cost you to get one paying customer?",
+                  "vision": "Who exactly has this problem, and how often do they have it?"}
+FAKE_REPLY = "Okay, thank you, that is clear."
+FAKE_VERDICTS = {
+    "cautious": {"in": "You know your risks and have a plan for them. I'm in.",
+                 "out": "There are too many risks I can't see answers to yet. I'm out."},
+    "numbers": {"in": "The numbers can work if you keep costs this low. I'm in.",
+                "out": "I need clearer numbers on costs and revenue first. I'm out."},
+    "vision": {"in": "Students really need this, and it could grow far beyond Leiden. I'm in.",
+               "out": "I don't see yet how this gets big. I'm out for now."},
+}
+
+
 @app.post("/api/question")
 def question(req: QuestionReq):
     if FAKE:
-        q = {"cautious": "What happens if a bigger company copies your idea next year?",
-             "numbers": "How much does it cost you to get one paying customer?",
-             "vision": "Who exactly has this problem, and how often do they have it?"}[req.investor]
-        return {"question": q}
+        return {"question": FAKE_QUESTIONS[req.investor]}
     system = (
         f"You are {PERSONAS[req.investor]} You just heard a short student pitch for a fictional startup. "
         "Ask exactly one short, concrete question (max 25 words) that fits your role and refers to something in "
@@ -198,7 +210,7 @@ def answer(req: AnswerReq):
     t0 = time.time()
     if FAKE:
         raw = {inv: random.choice(CUES) for inv in INVESTORS}
-        reply = "Okay, thank you, that is clear."
+        reply = FAKE_REPLY
     else:
         system = (
             "Three investors heard a startup pitch. One of them asked a question and the founder answered.\n"
@@ -232,16 +244,8 @@ class VerdictReq(BaseModel):
 @app.post("/api/verdicts")
 def verdicts(req: VerdictReq):
     if FAKE:
-        lines = {
-            "cautious": {"in": "You know your risks and have a plan for them. I'm in.",
-                         "out": "There are too many risks I can't see answers to yet. I'm out."},
-            "numbers": {"in": "The numbers can work if you keep costs this low. I'm in.",
-                        "out": "I need clearer numbers on costs and revenue first. I'm out."},
-            "vision": {"in": "Students really need this, and it could grow far beyond Leiden. I'm in.",
-                       "out": "I don't see yet how this gets big. I'm out for now."},
-        }
         picks = {inv: random.choice(["in", "out"]) for inv in INVESTORS}
-        return {inv: {"decision": d, "line": lines[inv][d]} for inv, d in picks.items()}
+        return {inv: {"decision": d, "line": FAKE_VERDICTS[inv][d]} for inv, d in picks.items()}
     system = (
         "Three investors give their final verdict on a student startup pitch.\n"
         f"Investors:\n{personas_text()}\n"
@@ -281,7 +285,7 @@ OPENAI_VOICES = {
 }
 _openai_ok = {}  # speaker -> index into OPENAI_VOICES that worked
 
-# Kokoro voices: (voice, speed, language). Listen to the samples in ../voice-samples/kokoro/ and change these.
+# Kokoro voices: (voice, speed, language). Listen to the samples in voice-samples/kokoro/ and change these.
 KOKORO_VOICES = {
     "cautious": ("bm_george", 0.95, "en-gb"),
     "numbers": ("af_bella", 1.05, "en-us"),
@@ -377,22 +381,31 @@ def tts(req: TTSReq):
     key = hashlib.sha1(f"{engine}|{voice_key}|{req.text}".encode()).hexdigest()
     ext, media = ("mp3", "audio/mpeg") if engine == "openai" else ("wav", "audio/wav")
     path = TTS_CACHE / f"{key}.{ext}"  # cache: clips and fixed lines are only generated once
-    if not path.exists():
-        try:
-            data = tts_openai(req.text, req.speaker) if engine == "openai" else tts_kokoro(req.text, req.speaker)
-            if engine == "openai":  # it may have switched to the fallback voice: file it under that voice
-                used = "|".join(str(x) for x in OPENAI_VOICES.get(req.speaker, OPENAI_VOICES["narrator"])[_openai_ok.get(req.speaker, 0)])
-                if used != voice_key:
-                    path = TTS_CACHE / f"{hashlib.sha1(f'{engine}|{used}|{req.text}'.encode()).hexdigest()}.{ext}"
-        except Exception as e:
-            print(f"tts error ({engine}):", e)
-            if engine == "openai" and load_kokoro():  # OpenAI down -> local voice
-                data, ext, media = tts_kokoro(req.text, req.speaker), "wav", "audio/wav"
-                path = path.with_suffix(".wav")
-            else:
-                return Response(status_code=204)
-        path.write_bytes(data)
+    # A second request for a line that is still being made waits for that one instead of making it again
+    # (each Kokoro line takes 5-15 s on a laptop, and the requests would queue up behind each other).
+    with _line_locks_guard:
+        line_lock = _line_locks.setdefault(key, threading.Lock())
+    with line_lock:
+        if not path.exists():
+            try:
+                data = tts_openai(req.text, req.speaker) if engine == "openai" else tts_kokoro(req.text, req.speaker)
+                if engine == "openai":  # it may have switched to the fallback voice: file it under that voice
+                    used = "|".join(str(x) for x in OPENAI_VOICES.get(req.speaker, OPENAI_VOICES["narrator"])[_openai_ok.get(req.speaker, 0)])
+                    if used != voice_key:
+                        path = TTS_CACHE / f"{hashlib.sha1(f'{engine}|{used}|{req.text}'.encode()).hexdigest()}.{ext}"
+            except Exception as e:
+                print(f"tts error ({engine}):", e)
+                if engine == "openai" and load_kokoro():  # OpenAI down -> local voice
+                    data, ext, media = tts_kokoro(req.text, req.speaker), "wav", "audio/wav"
+                    path = path.with_suffix(".wav")
+                else:
+                    return Response(status_code=204)
+            path.write_bytes(data)
     return FileResponse(path, media_type=media)
+
+
+_line_locks: dict = {}
+_line_locks_guard = threading.Lock()
 
 
 # --------------------------------------------------------------------------- log
@@ -442,7 +455,8 @@ def warm_up_voices():
         return
     try:
         for sp in ("cautious", "numbers", "vision"):
-            for line in FIXED_LINES:
+            lines = FIXED_LINES + ([FAKE_QUESTIONS[sp], FAKE_REPLY, *FAKE_VERDICTS[sp].values()] if FAKE else [])
+            for line in lines:
                 tts(TTSReq(text=line, speaker=sp))
         print("  Voices warmed up.")
     except Exception as e:
