@@ -4,6 +4,9 @@ A founder pitches a made-up startup to three cartoon investors. While the founde
 with four cues (nod, head tilt, frown, smile). After the pitch each investor asks one question, and at the end
 each says "I'm in" or "I'm out".
 
+Also in this repo: our proposal in `docs/`, and the voice samples in `voice-samples/`. The first version of
+the app, as it came from the zip, is the first commit; everything after it is the reworked version.
+
 | Investor | Cares about | Look |
 |---|---|---|
 | Mr. Hale, cautious | risks, competition, the team | older, glasses, suit and tie, pen and notepad |
@@ -40,7 +43,7 @@ The investors speak with the first of these that works:
    python setup_voices.py          (downloads about 120 MB into models/)
    ```
    then restart `server.py`. Voices: Hale `bm_george` (British), Okafor `af_bella`, Sam `am_puck`.
-   Samples of other voices are in `../voice-samples/kokoro/`; change them in `server.py` → `KOKORO_VOICES`.
+   Samples of other voices are in `voice-samples/kokoro/`; change them in `server.py` → `KOKORO_VOICES`.
 3. **Browser**: the last resort. The page picks the best voice the browser has, with the right gender per
    investor. Edge has much better built-in voices than Chrome.
 
