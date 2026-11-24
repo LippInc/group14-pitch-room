@@ -26,7 +26,7 @@
   </section>
 
   <section style="margin-bottom:34px">
-    <div class="section-head"><h2>Questionnaire</h2><span class="faint">SUS is 0-100. The others are 1-5: Godspeed means, and agreement for the three turn-taking items.</span></div>
+    <div class="section-head"><h2>Questionnaire</h2><span class="faint">SUS is 0-100. Turn-taking items are 1-5 agreement, plus open interview notes.</span></div>
     <div class="panel-box" style="overflow:auto"><table class="data" id="survey"></table></div>
   </section>
 
@@ -105,11 +105,19 @@ document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
 drawMatrix();
 
 if (surveys.length) {
-  const keys = [['sus_score', 'SUS'], ['likeability', 'Likeability'], ['intelligence', 'Intelligence'],
-    ['turn_who', 'Who talked'], ['turn_when', 'When to talk'], ['faces_noticed', 'Noticed faces']];
-  const avg = k => (surveys.reduce((a, s) => a + s[k], 0) / surveys.length).toFixed(1);
-  $('survey').innerHTML = `<tr><th>Participant</th>${keys.map(([, l]) => `<th class="num">${l}</th>`).join('')}<th>How it felt</th></tr>` +
-    surveys.map(s => `<tr><td>${esc(s.participant)}</td>${keys.map(([k]) => `<td class="num">${s[k]}</td>`).join('')}<td>${esc(s.feel)}${s.confused ? `<br><span class="faint">${esc(s.confused)}</span>` : ''}</td></tr>`).join('') +
+  const hasGodspeed = surveys.some(s => typeof s.likeability === 'number');
+  const keys = [
+    ['sus_score', 'SUS'],
+    ...(hasGodspeed ? [['likeability', 'Likeability'], ['intelligence', 'Intelligence']] : []),
+    ['turn_who', 'Who talked'], ['turn_when', 'When to talk'], ['faces_noticed', 'Noticed faces'],
+  ];
+  const avg = k => {
+    const vals = surveys.map(s => s[k]).filter(v => typeof v === 'number');
+    return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '-';
+  };
+  const notes = s => [s.turn_clear, s.turn_awkward, s.feel, s.confused].filter(Boolean).map(esc).join('<br>');
+  $('survey').innerHTML = `<tr><th>Participant</th>${keys.map(([, l]) => `<th class="num">${l}</th>`).join('')}<th>Open answers</th></tr>` +
+    surveys.map(s => `<tr><td>${esc(s.participant)}</td>${keys.map(([k]) => `<td class="num">${s[k] ?? '-'}</td>`).join('')}<td>${notes(s)}</td></tr>`).join('') +
     `<tr><td><b>Mean</b></td>${keys.map(([k]) => `<td class="num"><b>${avg(k)}</b></td>`).join('')}<td></td></tr>`;
 } else $('survey').innerHTML = '<tr><td class="faint">No questionnaires yet.</td></tr>';
 

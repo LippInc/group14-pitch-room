@@ -61,9 +61,15 @@ $('load').onclick = async () => {
   let events;
   try { events = await api(`/api/log/${encodeURIComponent(pid)}`); }
   catch { return fail('No session found for this participant number. Run the pitch session first.'); }
+  // only replay moments from the latest session for this participant
+  let startIdx = 0;
+  for (let idx = events.length - 1; idx >= 0; idx--) {
+    if (events[idx].type === 'session_start') { startIdx = idx; break; }
+  }
+  const latest = events.slice(startIdx);
   // every LLM-chosen cue is a candidate moment (rule-based pause nods are not)
   const cands = [];
-  for (const e of events) {
+  for (const e of latest) {
     if (e.type !== 'pitch_cues' && e.type !== 'qa_cues') continue;
     for (const [inv, label] of Object.entries(e.cues || {}))
       if (CUES.includes(label)) cands.push({ investor: inv, cue: label, line: e.line, phase: e.phase, t: e.t });

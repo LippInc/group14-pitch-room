@@ -19,9 +19,12 @@ export function getStatus() {
   return statusPromise;
 }
 
-export async function transcribe(blob) {
+export async function transcribe(blob, hint = '') {
+  const ct = (blob.type || '').toLowerCase();
+  const ext = ct.includes('wav') ? 'wav' : ct.includes('ogg') ? 'ogg' : ct.includes('mp4') ? 'mp4' : 'webm';
   const fd = new FormData();
-  fd.append('audio', blob, 'speech.webm');
+  fd.append('audio', blob, `speech.${ext}`);
+  if (hint) fd.append('hint', hint);
   const r = await fetch('/api/transcribe', { method: 'POST', body: fd });
   if (!r.ok) throw new Error('transcribe failed');
   return r.json();
@@ -103,15 +106,20 @@ export async function renderTopbar(active) {
   }
   bar.innerHTML = `<a class="brand" href="index.html">${MARK}<span>The Pitch Room</span></a>
     <nav class="topnav">${PAGES.map(([href, label]) => `<a href="${href}"${href === active ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-    <span class="pill" id="mode-pill"><span class="dot"></span><span>Checking the server</span></span>`;
+    <span class="mode-note" id="mode-pill"></span>`;
   const st = await getStatus();
   const pill = document.getElementById('mode-pill');
   const voice = { openai: 'OpenAI voices', kokoro: 'Kokoro voices', browser: 'browser voices' }[st.tts] || 'browser voices';
-  pill.classList.add(st.fake ? 'practice' : 'live');
-  pill.lastElementChild.textContent = st.fake ? `Practice mode, ${voice}` : `OpenAI connected, ${voice}`;
-  pill.title = st.fake
-    ? 'No OpenAI calls: speech is not transcribed and the investors react at random. Fine for trying the flow, not for real sessions.'
-    : `Models: ${st.llm}, ${st.stt}. Voice: ${voice}.`;
+  if (st.fake) {
+    pill.textContent = 'Practice mode';
+    pill.classList.add('practice');
+    pill.title = 'No OpenAI calls: speech is not transcribed and the investors react at random.';
+  } else if (active === 'index.html') {
+    pill.remove();
+  } else {
+    pill.textContent = 'OpenAI live';
+    pill.title = `Cues: ${st.llm}${st.qa_llm && st.qa_llm !== st.llm ? `, Q&A: ${st.qa_llm}` : ''}, STT: ${st.stt}. Voice: ${voice}.`;
+  }
 }
 
 // ------------------------------------------------------------- microphone level (0..1) for meters

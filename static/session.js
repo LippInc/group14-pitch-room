@@ -1,14 +1,14 @@
-// The Pitch Room - one full session: prepare -> pitch -> Q&A -> verdicts.
+// The Pitch Room - continuous studio session: check-in -> choose startup -> prepare -> pitch -> Q&A -> verdicts.
 import { Panel, INVESTOR_IDS, INVESTOR_INFO } from './investors.js';
 import { STARTUPS } from './content.js';
-import { api, transcribe, say, fetchSpeech, showCaption, makeLogger, sleep, renderTopbar, micLevel, params, speakerName } from './common.js';
+import { api, transcribe, say, fetchSpeech, makeLogger, sleep, renderTopbar, micLevel, params, speakerName } from './common.js';
 
 // ------------------------------------------------------------- settings (tune these in team tests)
 const SETTINGS = {
   prepSeconds: 180,
   pitchSeconds: 120,         // soft limit: the timer turns red
   pitchHardStop: 150,        // the pitch ends automatically here
-  pauseMs: 700,              // silence that counts as a pause
+  pauseMs: 1050,             // silence that counts as a pause (long enough not to chop mid-sentence)
   minSpeechMs: 1200,         // speech needed before a pause triggers a nod + LLM cue
   qaOrder: ['numbers', 'cautious', 'vision'],
 };
@@ -18,71 +18,166 @@ const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const CUES = ['nod', 'tilt', 'frown', 'smile'];
 
+// Clean 16 kHz mono WAV encoder from raw Float32 PCM (avoids WebM/Opus compression & MediaRecorder cut gaps)
+function encodeWav(chunks, inRate, outRate = 16000) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  if (!total) return new Blob([], { type: 'audio/wav' });
+  const merged = new Float32Array(total);
+  let off = 0;
+  for (const c of chunks) { merged.set(c, off); off += c.length; }
+  const ratio = inRate / outRate;
+  const outLen = Math.max(1, Math.floor(total / ratio));
+  const buf = new ArrayBuffer(44 + outLen * 2);
+  const v = new DataView(buf);
+  const str = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + outLen * 2, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, outRate, true); v.setUint32(28, outRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, outLen * 2, true);
+  for (let i = 0; i < outLen; i++) {
+    const idx = i * ratio;
+    const i0 = Math.floor(idx), i1 = Math.min(total - 1, i0 + 1), frac = idx - i0;
+    const s = Math.max(-1, Math.min(1, merged[i0] + (merged[i1] - merged[i0]) * frac));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+// Continuous PCM mic tap: zero drop gaps between chunks and a 350 ms pre-roll so opening consonants aren't clipped
+function createPcmTap(ctx, mediaStream, onFrame) {
+  const src = ctx.createMediaStreamSource(mediaStream);
+  const proc = ctx.createScriptProcessor(2048, 1, 1);
+  const mute = ctx.createGain();
+  mute.gain.value = 0;
+  proc.onaudioprocess = e => {
+    const data = e.inputBuffer.getChannelData(0);
+    onFrame(new Float32Array(data));
+  };
+  src.connect(proc);
+  proc.connect(mute);
+  mute.connect(ctx.destination);
+  return () => {
+    proc.onaudioprocess = null;
+    try { src.disconnect(); proc.disconnect(); mute.disconnect(); } catch { /* ignore */ }
+  };
+}
+
+const VIEWS = ['v-checkin', 'v-choose', 'v-prepare', 'v-live', 'v-end'];
+function showView(id) {
+  for (const v of VIEWS) show(v, v === id);
+}
+
 const fromTest = params().get('from') === 'test';
-let pid, log, startup, stream;
+let pid = 'P01', log, startup, stream;
+let consentOk = false, headsetOk = false;
 const pitchLines = [];                         // transcribed stretches of the pitch
+let fullPitchText = '';                        // unbroken full-pitch transcript for Q&A and verdicts
 const cueCounts = Object.fromEntries(INVESTOR_IDS.map(id => [id, { nod: 0, tilt: 0, frown: 0, smile: 0 }]));
 const transcript = [];                         // [{who, text}]
+
+const sttHint = () => {
+  if (!startup) return '';
+  return startup.id === 'studynest' ? `${startup.name} in Leiden` : startup.name;
+};
 
 renderTopbar('index.html');
 if (params().get('p')) $('pid').value = params().get('p');
 
-// one panel for the whole page: first as a strip on the start page, then the full room
-const panel = new Panel($('hero'));
-panel.svg.setAttribute('viewBox', '0 100 1200 366');
+// One studio panel mounted permanently in the left stage
+const panel = new Panel($('stage'));
+panel.allLookAtUser();
+
+// Browser check: only warn if not Chromium-based (Chrome/Edge)
+if (!/Chrome|Edg/i.test(navigator.userAgent)) show('browser-warn', true);
 
 function addTranscript(who, text) {
   transcript.push({ who, text });
   const li = document.createElement('li');
-  li.textContent = `${who}: ${text}`;
+  const b = document.createElement('b');
+  b.textContent = who;
+  li.append(b, document.createTextNode(text));
   $('transcript').appendChild(li);
+  $('live-feed').scrollTop = $('live-feed').scrollHeight;
 }
 
-// ------------------------------------------------------------- 1. setup
+// ------------------------------------------------------------- 1. check-in gate
+function updateGate() {
+  pid = $('pid').value.trim() || 'P00';
+  $('gate-consent').setAttribute('aria-pressed', String(consentOk));
+  $('gate-headset').setAttribute('aria-pressed', String(headsetOk));
+  const ready = $('pid').value.trim().length > 0 && consentOk && headsetOk;
+  $('btn-enter').disabled = !ready;
+  $('btn-enter').textContent = ready ? 'Enter the Pitch Room' : 'Complete both checks to enter';
+}
+
+$('pid').oninput = updateGate;
+$('gate-consent').onclick = () => { consentOk = !consentOk; updateGate(); };
+$('gate-headset').onclick = () => { headsetOk = !headsetOk; updateGate(); };
+updateGate();
+
+$('btn-enter').onclick = async () => {
+  pid = $('pid').value.trim() || 'P00';
+  show('mic-error', false);
+  // Request clean headset mic audio without aggressive browser noise suppression clipping consonants
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 },
+    });
+  } catch (e) {
+    $('mic-error').textContent = 'The microphone is blocked or missing. Allow it in the address bar, check the headset, then try again.';
+    show('mic-error', true);
+    return;
+  }
+  panel.ensureAudio();
+  $('studio-stage').classList.remove('dim');
+  showView('v-choose');
+};
+
+// ------------------------------------------------------------- 2. choose startup
 let chosen = null;
 function cardHTML(s) {
-  return `<div class="band"></div><div class="inner"><span class="picked">Chosen</span><h3>${s.name}</h3>
-    <div class="one">${s.pitch}</div><ul>${s.facts.map(f => `<li>${f}</li>`).join('')}</ul></div>`;
+  return `<h3>${s.name}</h3><div class="one">${s.pitch}</div><ul>${s.facts.map(f => `<li>${f}</li>`).join('')}</ul>`;
 }
 for (const s of STARTUPS) {
   const b = document.createElement('button');
-  b.className = 'startup'; b.style.setProperty('--hue', s.hue || '#e8b64e');
+  b.type = 'button';
+  b.className = 'startup-chip';
   b.setAttribute('aria-pressed', 'false');
-  b.innerHTML = cardHTML(s);
+  b.textContent = s.name;
   b.onclick = () => {
     chosen = s;
-    document.querySelectorAll('.cards .startup').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    $('btn-prepare').disabled = false; $('start-hint').textContent = `${s.name} is chosen.`;
+    document.querySelectorAll('#cards .startup-chip').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    $('chosen-card').innerHTML = cardHTML(s);
+    show('chosen-wrap', true);
+    $('btn-prepare').disabled = false;
+    $('btn-prepare').textContent = `Start preparing ${s.name}`;
   };
   $('cards').appendChild(b);
 }
 const startupText = () => `${startup.name}: ${startup.pitch} Facts: ${startup.facts.join('; ')}`;
 const welcomeText = () => `Welcome. We're ready for your pitch on ${startup.name}. Go ahead whenever you're ready.`;
-let welcomeAudio = null; // made during the prepare time, so the room doesn't open in silence
+let welcomeAudio = null; // pre-fetched during prepare time
 
-$('btn-prepare').onclick = async () => {
-  pid = $('pid').value.trim() || 'P00';
+$('btn-prepare').onclick = () => {
   startup = chosen;
-  // ask for the microphone now, so the browser prompt doesn't interrupt the pitch
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  } catch (e) {
-    $('mic-error').textContent = 'The microphone is blocked or missing. Allow it in the address bar (the icon on the left), check the headset, then try again.';
-    show('mic-error');
-    return;
-  }
   log = makeLogger(pid);
   welcomeAudio = fetchSpeech('numbers', welcomeText());
-  log('session_start', { startup: startup.id, settings: SETTINGS, consent_checked: $('chk-consent').checked, headset_checked: $('chk-headset').checked });
-  show('s-setup', false); show('s-prepare');
-  $('my-card').innerHTML = `<div class="startup" style="--hue:${startup.hue}">${cardHTML(startup)}</div>`;
+  log('session_start', {
+    startup: startup.id, settings: SETTINGS,
+    consent_checked: consentOk, headset_checked: headsetOk,
+  });
+  showView('v-prepare');
+  $('prep-card').innerHTML = cardHTML(startup);
   const stopMeter = micLevel(stream, v => {
     $('prep-meter').style.width = `${Math.round(v * 100)}%`;
-    if (v > 0.12) $('mic-hint').textContent = 'Your microphone works.';
+    if (v > 0.12) $('mic-hint').textContent = 'Microphone looks good.';
   });
   let left = SETTINGS.prepSeconds;
+  $('prep-timer').textContent = fmt(left);
   const t = setInterval(() => {
-    left--; $('prep-timer').textContent = fmt(Math.max(0, left));
+    left--;
+    $('prep-timer').textContent = fmt(Math.max(0, left));
     if (left <= 0) clearInterval(t);
   }, 1000);
   $('btn-pitch').onclick = () => { clearInterval(t); stopMeter(); runRoom(); };
@@ -97,18 +192,16 @@ function setStep(step) {
   });
 }
 
-// ------------------------------------------------------------- the room
+// ------------------------------------------------------------- 3. the live room
 async function runRoom() {
-  show('s-prepare', false); show('s-room');
-  document.body.classList.add('in-room');
-  panel.svg.setAttribute('viewBox', '0 0 1200 620');
-  panel.mount($('stage'));
+  showView('v-live');
   panel.ensureAudio();
   panel.allLookAtUser();
   setStep('pitch');
   log('prepare_end');
-  await sleep(800);
-  await say(panel, 'numbers', welcomeText(), $('caption'), welcomeAudio);
+  await sleep(200);
+  addTranscript(INVESTOR_INFO.numbers.name, welcomeText());
+  await say(panel, 'numbers', welcomeText(), null, welcomeAudio);
   await runPitch();
   setStep('qa');
   await runQA();
@@ -119,34 +212,79 @@ async function runRoom() {
   showEnd(v);
 }
 
-// ------------------------------------------------------------- 2. pitch: open mic, nods at pauses, LLM cues
-const pending = new Set(); // pitch stretches still being transcribed / judged
+// ------------------------------------------------------------- pitch: open mic, nods at pauses, LLM cues
+const pending = new Set();
 
 function runPitch() {
   return new Promise(resolve => {
-    showCaption($('caption'), 'user', '');
-    setStatus('Pitching. The microphone is on.', 'live');
-    show('pitch-ctl'); show('pitch-timer');
+    setStatus('Microphone is open.', 'live');
+    show('pitch-ctl', true); show('pitch-timer', true);
     log('pitch_start');
 
     const ctx = panel.ensureAudio();
-    const src = ctx.createMediaStreamSource(stream);
-    const an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
-    const buf = new Float32Array(an.fftSize);
     const meter = $('room-meter').firstElementChild;
+    const frameMs = (2048 / ctx.sampleRate) * 1000;
+    const preRollMax = Math.max(4, Math.ceil(350 / frameMs));
 
-    let floor = 0.01, threshold = 0.02;
-    const calib = [];
-    let speechMs = 0, silenceMs = 0, nodTurn = 0, ended = false, cutting = false, last = performance.now();
+    // Noise floor ONLY adapts during quiet frames (!hasVoice) so continuous speech never raises the threshold above your voice.
+    let floor = 0.006;
+    let preRoll = [], utterance = [], fullPitchFrames = [], hasVoice = false, startedPitch = false;
+    let speechMs = 0, silenceMs = 0, nodTurn = 0, ended = false, emptyWarned = false;
     const t0 = Date.now();
 
-    const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
-    let rec, chunks = [];
-    const startRec = () => { chunks = []; rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      rec.ondataavailable = e => chunks.push(e.data); rec.start(); };
-    const cutRec = () => new Promise(res => { const r = rec; const c = chunks;
-      r.onstop = () => res(new Blob(c, { type: mime || 'audio/webm' })); r.stop(); });
-    startRec();
+    const stopTap = createPcmTap(ctx, stream, frame => {
+      if (ended) return;
+      let sum = 0; for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
+      const rms = Math.sqrt(sum / frame.length);
+      meter.style.width = `${Math.min(100, rms * 900)}%`;
+
+      // Hysteresis thresholds: higher to start speech, lower to stay in speech through soft syllables
+      const startThresh = Math.max(0.015, floor * 3.0);
+      const keepThresh = Math.max(0.009, floor * 1.9);
+      const isSpeech = hasVoice ? rms > keepThresh : rms > startThresh;
+
+      if (!hasVoice && rms < Math.max(0.02, floor * 2.2)) {
+        floor = floor * 0.94 + rms * 0.06;
+      }
+
+      if (startedPitch) fullPitchFrames.push(frame);
+
+      if (isSpeech) {
+        if (!hasVoice) {
+          utterance = preRoll.slice();
+          if (!startedPitch) {
+            startedPitch = true;
+            fullPitchFrames = preRoll.slice();
+          }
+          hasVoice = true;
+        }
+        utterance.push(frame);
+        speechMs += frameMs;
+        silenceMs = 0;
+      } else {
+        if (hasVoice) {
+          utterance.push(frame);
+          silenceMs += frameMs;
+        } else {
+          preRoll.push(frame);
+          if (preRoll.length > preRollMax) preRoll.shift();
+        }
+      }
+
+      if (hasVoice && silenceMs >= SETTINGS.pauseMs && speechMs >= SETTINGS.minSpeechMs) {
+        const tPause = Date.now();
+        const nodder = INVESTOR_IDS[nodTurn++ % 3];
+        panel.cue(nodder, 'nod');
+        log('pause_nod', { investor: nodder, t_pause: tPause });
+        const blob = encodeWav(utterance, ctx.sampleRate);
+        utterance = [];
+        preRoll = [];
+        hasVoice = false;
+        speechMs = 0;
+        silenceMs = 0;
+        track(handleChunk(blob, tPause));
+      }
+    });
 
     const timer = setInterval(() => {
       const s = (Date.now() - t0) / 1000;
@@ -155,53 +293,39 @@ function runPitch() {
       if (s > SETTINGS.pitchHardStop) finish('time');
     }, 250);
 
-    const loop = async () => {
-      if (ended) return;
-      const now = performance.now(), dt = now - last; last = now;
-      an.getFloatTimeDomainData(buf);
-      let sum = 0; for (const v of buf) sum += v * v;
-      const rms = Math.sqrt(sum / buf.length);
-      meter.style.width = `${Math.min(100, rms * 900)}%`;
-      // noise floor = 10th percentile of the last ~4 s, so it adapts to the room even if the user starts talking at once
-      calib.push(rms); if (calib.length > 240) calib.shift();
-      floor = calib.slice().sort((a, b) => a - b)[Math.floor(calib.length * 0.1)];
-      threshold = Math.max(0.012, floor * 3);
-      if (rms > threshold) { speechMs += dt; silenceMs = 0; } else { silenceMs += dt; }
-
-      if (!cutting && silenceMs >= SETTINGS.pauseMs && speechMs >= SETTINGS.minSpeechMs) {
-        // ---- a pause: one investor nods right away (rule-based, turns rotate)
-        const tPause = Date.now();
-        const nodder = INVESTOR_IDS[nodTurn++ % 3];
-        panel.cue(nodder, 'nod');
-        log('pause_nod', { investor: nodder, t_pause: tPause });
-        speechMs = 0;
-        cutting = true;
-        const blob = await cutRec();
-        cutting = false;
-        if (!ended) startRec();
-        track(handleChunk(blob, tPause)); // also when "I'm done" came during the cut: finish() waits for it
-        if (ended) return;
-      }
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
-
     const finish = async (why) => {
       if (ended) return; ended = true;
-      clearInterval(timer); show('pitch-ctl', false); show('pitch-timer', false);
-      while (cutting) await sleep(30);
-      const blob = rec.state === 'recording' ? await cutRec() : new Blob();
+      clearInterval(timer); stopTap();
+      show('pitch-ctl', false); show('pitch-timer', false);
       log('pitch_end', { reason: why });
       setStatus('The investors are thinking', 'wait');
       INVESTOR_IDS.forEach(id => panel.setThinking(id, true));
-      if (blob.size > 3000) track(handleChunk(blob, Date.now()));
-      // wait for the last stretches, so the questions can use them (at most 10 s)
-      await Promise.race([Promise.all([...pending]), sleep(10000)]);
-      await sleep(900);
+      let chunkCount = nodTurn;
+      if (hasVoice && utterance.length && speechMs >= 300) {
+        const blob = encodeWav(utterance, ctx.sampleRate);
+        if (blob.size > 3000) { chunkCount++; track(handleChunk(blob, Date.now())); }
+      }
+      // Only re-transcribe the full unbroken pitch when multiple chunks occurred (avoids an extra STT call on 1-chunk pitches)
+      const fullWav = chunkCount > 1 && fullPitchFrames.length ? encodeWav(fullPitchFrames, ctx.sampleRate) : null;
+      fullPitchFrames = [];
+      utterance = [];
+      preRoll = [];
+      const fullJob = fullWav
+        ? transcribe(fullWav, sttHint()).then(r => { if (r.text) fullPitchText = r.text; }).catch(() => {})
+        : Promise.resolve();
+      await Promise.race([Promise.all([...pending, fullJob]), sleep(10000)]);
+      await sleep(150);
       INVESTOR_IDS.forEach(id => panel.setThinking(id, false));
       resolve();
     };
-    $('btn-endpitch').onclick = () => finish('button');
+    $('btn-endpitch').onclick = () => {
+      if (!pitchLines.length && speechMs < 400 && !pending.size && !emptyWarned) {
+        emptyWarned = true;
+        setStatus("We haven't heard your pitch yet. Speak, or click \"I'm done\" again to skip to Q&A.", 'wait');
+        return;
+      }
+      finish('button');
+    };
   });
 }
 
@@ -209,11 +333,11 @@ function track(p) { pending.add(p); p.finally(() => pending.delete(p)); }
 
 async function handleChunk(blob, tPause) {
   try {
-    const stt = await transcribe(blob);
+    const stt = await transcribe(blob, sttHint());
     const text = stt.text;
     if (!text || text.split(/\s+/).length < 2) { log('pitch_chunk_empty', { t_pause: tPause, stt_ms: stt.ms }); return; }
     pitchLines.push(text);
-    addTranscript('Founder (pitch)', text);
+    addTranscript('You (pitch)', text);
     const res = await api('/api/cues', { text, context: pitchLines.slice(0, -1), startup: startupText() });
     const tResult = Date.now();
     const shown = {};
@@ -233,63 +357,81 @@ async function handleChunk(blob, tPause) {
   }
 }
 
-// ------------------------------------------------------------- 3. Q&A with push-to-talk
-// light the questioner's name plate (same brass outline the test pages use)
+// ------------------------------------------------------------- Q&A with push-to-talk
 function markAsker(id) {
   panel.svg.querySelectorAll('.plate').forEach(p => p.classList.toggle('target', p.dataset.id === id));
 }
 
 async function runQA() {
   const asked = [];
-  const pitchText = pitchLines.join(' ');
+  const history = [];
+  const pitchText = fullPitchText || pitchLines.join(' ');
   for (const inv of SETTINGS.qaOrder) {
-    // turn signals: lean in, others look at the questioner, thinking pose while the LLM works
     panel.setLean(inv, true); panel.lookAt(inv); panel.setThinking(inv, true);
     markAsker(inv);
     setStatus(`${INVESTOR_INFO[inv].name} has a question`, 'wait');
     let question;
-    try { question = (await api('/api/question', { investor: inv, pitch: pitchText, startup: startupText(), asked })).question; }
+    try { question = (await api('/api/question', { investor: inv, pitch: pitchText, startup: startupText(), asked, history })).question; }
     catch (e) { question = 'What is the biggest risk for your startup?'; log('error', { where: 'question', message: String(e) }); }
     asked.push(question);
     const audio = fetchSpeech(inv, question);
-    await audio; // keep the thinking pose until the voice is ready
+    await audio;
     panel.setThinking(inv, false);
     log('qa_question', { investor: inv, question });
     addTranscript(INVESTOR_INFO[inv].name, question);
-    await say(panel, inv, question, $('caption'), audio);
+    await say(panel, inv, question, null, audio);
 
-    // the user's turn
-    let answer = '', attempts = 0, typed = false;
-    while (!answer) {
+    let answer = '', attempts = 0, typed = false, res = null;
+    while (!res) {
       panel.allLookAtUser(); panel.setLean(inv, true);
       if (attempts < 2) {
-        setStatus('Your turn', 'listen');
-        const blob = await pushToTalk();
+        setStatus(attempts ? 'Hold Space while you speak.' : 'Your turn', 'listen');
+        const { blob, ms: holdMs } = await pushToTalk();
         setStatus('Listening back', 'wait');
         panel.setThinking(inv, true);
-        const stt = await transcribe(blob).catch(() => ({ text: '' }));
-        panel.setThinking(inv, false);
+        const stt = holdMs < 350 ? { text: '' } : await transcribe(blob, sttHint()).catch(() => ({ text: '' }));
         attempts++;
-        if (stt.text && stt.text.split(/\s+/).length >= 2) { answer = stt.text; break; }
-        log('qa_misheard', { investor: inv, attempt: attempts, text: stt.text || '' });
-        const msg = attempts === 1 ? "Sorry, I didn't catch that. Could you say it again?"
-          : "I still didn't catch that. Could you type your answer instead?";
-        await say(panel, inv, msg, $('caption'));
+        if (!stt.text || stt.text.split(/\s+/).length < 2) {
+          panel.setThinking(inv, false);
+          log('qa_misheard', { investor: inv, attempt: attempts, text: stt.text || '', reason: holdMs < 350 ? 'short_tap' : 'empty_stt' });
+          const msg = attempts === 1 ? "Sorry, I didn't catch that. Could you say it again?"
+            : "I still didn't catch that. Could you type your answer instead?";
+          addTranscript(INVESTOR_INFO[inv].name, msg);
+          await say(panel, inv, msg, null);
+          continue;
+        }
+        setStatus(`${INVESTOR_INFO[inv].name} is thinking`, 'wait');
+        try {
+          const candidate = await api('/api/answer', { investor: inv, question, answer: stt.text, pitch: pitchText, startup: startupText(), history, typed: false });
+          if (candidate.understood === false) {
+            panel.setThinking(inv, false);
+            log('qa_misheard', { investor: inv, attempt: attempts, text: stt.text, reason: 'nonsense' });
+            const msg = attempts === 1 ? "Sorry, I didn't catch that. Could you say it again?"
+              : "I still didn't catch that. Could you type your answer instead?";
+            addTranscript(INVESTOR_INFO[inv].name, msg);
+            await say(panel, inv, msg, null);
+            continue;
+          }
+          answer = stt.text;
+          res = candidate;
+        } catch (e) {
+          answer = stt.text;
+          res = { reply: 'Thank you.', cues: {}, fallbacks: INVESTOR_IDS, ms: 0 };
+          log('error', { where: 'answer', message: String(e) });
+        }
       } else {
         setStatus('Type your answer', 'listen');
         answer = await typedAnswer(); typed = true;
+        setStatus(`${INVESTOR_INFO[inv].name} is thinking`, 'wait');
+        panel.setThinking(inv, true);
+        try { res = await api('/api/answer', { investor: inv, question, answer, pitch: pitchText, startup: startupText(), history, typed: true }); }
+        catch (e) { res = { reply: 'Thank you.', cues: {}, fallbacks: INVESTOR_IDS, ms: 0 }; log('error', { where: 'answer', message: String(e) }); }
       }
     }
-    showCaption($('caption'), 'user', answer);
-    addTranscript('Founder', answer);
+    addTranscript('You', answer);
+    history.push({ investor: INVESTOR_INFO[inv].name, question, answer });
 
-    // everyone reacts with a cue, then the questioner replies while the others look at them
-    setStatus(`${INVESTOR_INFO[inv].name} is thinking`, 'wait');
-    panel.setThinking(inv, true);
-    let res;
-    try { res = await api('/api/answer', { investor: inv, question, answer, pitch: pitchText, startup: startupText() }); }
-    catch (e) { res = { reply: 'Thank you.', cues: {}, fallbacks: INVESTOR_IDS, ms: 0 }; log('error', { where: 'answer', message: String(e) }); }
-    const replyAudio = fetchSpeech(inv, res.reply); // loads while the faces react
+    const replyAudio = fetchSpeech(inv, res.reply);
     panel.setThinking(inv, false);
     const tResult = Date.now();
     const shown = {};
@@ -304,32 +446,35 @@ async function runQA() {
     panel.lookAt(inv);
     addTranscript(INVESTOR_INFO[inv].name, res.reply);
     setStatus(`${INVESTOR_INFO[inv].name} is replying`, '');
-    await say(panel, inv, res.reply, $('caption'), replyAudio);
+    await say(panel, inv, res.reply, null, replyAudio);
     log('qa_reply', { investor: inv, reply: res.reply });
     panel.setLean(inv, false);
     markAsker(null);
-    await sleep(600);
+    await sleep(250);
   }
   panel.allLookAtUser();
 }
 
 function pushToTalk() {
   return new Promise(resolve => {
-    show('ptt');
+    show('ptt', true);
     const btn = $('btn-ptt');
-    let rec, chunks = [], recording = false, t0;
+    const ctx = panel.ensureAudio();
+    let chunks = [], stopTap = null, recording = false, t0;
     const start = () => {
       if (recording) return; recording = true; chunks = []; t0 = Date.now();
-      rec = new MediaRecorder(stream);
-      rec.ondataavailable = e => chunks.push(e.data); rec.start();
+      stopTap = createPcmTap(ctx, stream, frame => chunks.push(frame));
       setStatus('Recording. Let go when you are done.', 'live');
       btn.classList.add('rec');
       $('ptt-text').innerHTML = '<b>Recording.</b><br>Let go when you are done.';
     };
     const stop = () => {
       if (!recording) return; recording = false;
-      rec.onstop = () => { cleanup(); resolve(new Blob(chunks, { type: rec.mimeType || 'audio/webm' })); };
-      rec.stop(); log('ptt', { ms: Date.now() - t0 });
+      const ms = Date.now() - t0;
+      if (stopTap) { stopTap(); stopTap = null; }
+      cleanup();
+      log('ptt', { ms });
+      resolve({ blob: encodeWav(chunks, ctx.sampleRate), ms });
     };
     const kd = e => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) start(); } };
     const ku = e => { if (e.code === 'Space') { e.preventDefault(); stop(); } };
@@ -349,15 +494,17 @@ function pushToTalk() {
 
 function typedAnswer() {
   return new Promise(resolve => {
-    show('typed'); $('typed-input').value = ''; $('typed-input').focus();
-    const done = () => { const v = $('typed-input').value.trim(); if (!v) return;
-      show('typed', false); $('btn-typed').onclick = null; $('typed-input').onkeydown = null; resolve(v); };
+    show('typed', true); $('typed-input').value = ''; $('typed-input').focus();
+    const done = () => {
+      const v = $('typed-input').value.trim(); if (!v) return;
+      show('typed', false); $('btn-typed').onclick = null; $('typed-input').onkeydown = null; resolve(v);
+    };
     $('btn-typed').onclick = done;
     $('typed-input').onkeydown = e => { if (e.key === 'Enter') done(); };
   });
 }
 
-// ------------------------------------------------------------- 4. verdicts (fit the cues the user saw)
+// ------------------------------------------------------------- verdicts
 async function runVerdicts() {
   setStatus('The investors are deciding', 'wait');
   INVESTOR_IDS.forEach(id => panel.setThinking(id, true));
@@ -378,23 +525,22 @@ async function runVerdicts() {
     setStatus(`${INVESTOR_INFO[id].name} decides`, '');
     panel.showVerdict(id, v[id].decision);
     addTranscript(INVESTOR_INFO[id].name, `${v[id].decision.toUpperCase()}: ${v[id].line}`);
-    await say(panel, id, v[id].line, $('caption'), lines[id]);
+    await say(panel, id, v[id].line, null, lines[id]);
     panel.setLean(id, false);
     await sleep(700);
   }
   panel.allLookAtUser();
   setStatus('Done', '');
-  await sleep(1800);
+  await sleep(600);
   return v;
 }
 
 function showEnd(v) {
-  show('s-room', false); show('s-end');
-  document.body.classList.remove('in-room');
+  showView('v-end');
   $('verdict-cards').innerHTML = INVESTOR_IDS.map(id => `
-    <article style="--c:${INVESTOR_INFO[id].color}">
+    <article>
       <h3>${speakerName(id)} <span class="verdict-badge ${v[id].decision}">${v[id].decision === 'in' ? "I'm in" : "I'm out"}</span></h3>
-      <p class="faint" style="margin:2px 0 10px">${INVESTOR_INFO[id].role}</p>
+      <p class="faint" style="margin:2px 0 0">${INVESTOR_INFO[id].role}</p>
       <p class="line"></p>
     </article>`).join('');
   $('verdict-cards').querySelectorAll('.line').forEach((p, i) => { p.textContent = v[INVESTOR_IDS[i]].line; });

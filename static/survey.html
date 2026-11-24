@@ -17,22 +17,20 @@
 
   <form id="form">
     <section class="panel-box" style="margin-bottom:18px">
-      <h2 style="margin-bottom:12px">The conversation</h2>
+      <h2 style="margin-bottom:12px">Turn-taking and experience</h2>
       <table class="likert" id="turn"></table>
-      <label class="field" style="display:flex;margin-top:16px">How did the session feel to you?
+      <label class="field" style="display:flex;margin-top:16px">Was it clear which investor was speaking and when it was your turn?
+        <textarea name="turn_clear"></textarea></label>
+      <label class="field" style="display:flex;margin-top:12px">Did anything about turn-taking or timing feel awkward or slow?
+        <textarea name="turn_awkward"></textarea></label>
+      <label class="field" style="display:flex;margin-top:12px">What was it like to pitch to this panel?
         <textarea name="feel"></textarea></label>
       <label class="field" style="display:flex;margin-top:12px">Was anything confusing, or did anything feel off?
         <textarea name="confused"></textarea></label>
     </section>
 
     <section class="panel-box" style="margin-bottom:18px">
-      <h2 style="margin-bottom:4px">The investors</h2>
-      <p class="faint">Rate your impression of the three investors together. Pick a point between the two words.</p>
-      <table class="likert diff" id="godspeed"></table>
-    </section>
-
-    <section class="panel-box" style="margin-bottom:18px">
-      <h2 style="margin-bottom:4px">Using the system</h2>
+      <h2 style="margin-bottom:4px">Using the system (SUS)</h2>
       <p class="faint">1 = strongly disagree, 5 = strongly agree.</p>
       <table class="likert" id="sus"></table>
     </section>
@@ -60,13 +58,6 @@ const TURN = [
   ['turn_when', 'I knew when it was my turn to speak.'],
   ['faces_noticed', 'I noticed how the investors reacted while I was talking.'],
 ];
-// Godspeed (Bartneck et al., 2009): likeability and perceived intelligence, 5-point semantic differentials
-const GODSPEED = [
-  ['like_1', 'Dislike', 'Like'], ['like_2', 'Unfriendly', 'Friendly'], ['like_3', 'Unkind', 'Kind'],
-  ['like_4', 'Unpleasant', 'Pleasant'], ['like_5', 'Awful', 'Nice'],
-  ['int_1', 'Incompetent', 'Competent'], ['int_2', 'Ignorant', 'Knowledgeable'], ['int_3', 'Irresponsible', 'Responsible'],
-  ['int_4', 'Unintelligent', 'Intelligent'], ['int_5', 'Foolish', 'Sensible'],
-];
 // System Usability Scale (Brooke, 1996)
 const SUS = [
   'I think that I would like to use this system frequently.',
@@ -85,16 +76,13 @@ const radios = name => [1, 2, 3, 4, 5].map(v => `<td><input type="radio" name="$
 const head = '<tr class="anchors"><th></th><th class="lo" colspan="2">Strongly disagree</th><th></th><th class="hi" colspan="2">Strongly agree</th></tr>' +
   '<tr><th></th>' + [1, 2, 3, 4, 5].map(v => `<th>${v}</th>`).join('') + '</tr>';
 $('turn').innerHTML = head + TURN.map(([k, q]) => `<tr data-name="${k}"><td>${q}</td>${radios(k)}</tr>`).join('');
-// Godspeed items in a fixed mixed order, so the two scales are not in blocks
-const GS_ORDER = [0, 5, 1, 6, 2, 7, 3, 8, 4, 9].map(i => GODSPEED[i]);
-$('godspeed').innerHTML = GS_ORDER.map(([k, a, b]) => `<tr data-name="${k}"><td class="end" style="text-align:right">${a}</td>${radios(k)}<td class="end" style="text-align:left">${b}</td></tr>`).join('');
 $('sus').innerHTML = head + SUS.map((q, i) => `<tr data-name="sus_${i + 1}"><td>${q}</td>${radios(`sus_${i + 1}`)}</tr>`).join('');
 
 $('form').onsubmit = async e => {
   e.preventDefault();
   const pid = $('pid').value.trim();
   const fd = new FormData($('form'));
-  const names = [...TURN.map(t => t[0]), ...GODSPEED.map(g => g[0]), ...SUS.map((_, i) => `sus_${i + 1}`)];
+  const names = [...TURN.map(t => t[0]), ...SUS.map((_, i) => `sus_${i + 1}`)];
   const missing = names.filter(n => !fd.get(n));
   document.querySelectorAll('tr[data-name]').forEach(tr => tr.classList.toggle('missing', missing.includes(tr.dataset.name)));
   if (!pid || missing.length) {
@@ -106,14 +94,14 @@ $('form').onsubmit = async e => {
   const n = k => Number(fd.get(k));
   // SUS score: odd items (score - 1), even items (5 - score), sum x 2.5 -> 0..100
   let s = 0; for (let i = 1; i <= 10; i++) s += i % 2 ? n(`sus_${i}`) - 1 : 5 - n(`sus_${i}`);
-  const mean = keys => keys.reduce((a, k) => a + n(k), 0) / keys.length;
   const answers = Object.fromEntries(names.map(k => [k, n(k)]));
   const result = {
     participant: pid, ...answers,
     sus_score: s * 2.5,
-    likeability: +mean(['like_1', 'like_2', 'like_3', 'like_4', 'like_5']).toFixed(2),
-    intelligence: +mean(['int_1', 'int_2', 'int_3', 'int_4', 'int_5']).toFixed(2),
-    feel: (fd.get('feel') || '').trim(), confused: (fd.get('confused') || '').trim(),
+    turn_clear: (fd.get('turn_clear') || '').trim(),
+    turn_awkward: (fd.get('turn_awkward') || '').trim(),
+    feel: (fd.get('feel') || '').trim(),
+    confused: (fd.get('confused') || '').trim(),
   };
   const log = makeLogger(pid);
   await log('survey_answers', result);

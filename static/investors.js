@@ -114,8 +114,17 @@ function el(tag, attrs = {}, parent) {
   return e;
 }
 
-// deterministic random, so the skyline looks the same every time
-function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+// Only write an SVG attribute when its value actually changed (avoids thousands of redundant DOM mutations/sec)
+const _attrCache = new WeakMap();
+function setAttr(node, name, val) {
+  const s = String(val);
+  let m = _attrCache.get(node);
+  if (!m) { m = Object.create(null); _attrCache.set(node, m); }
+  if (m[name] === s) return;
+  m[name] = s;
+  node.setAttribute(name, s);
+}
+const r1 = n => Math.round(n * 10) / 10;
 
 function facePath(rx, ry, jaw, cy) {
   const k = 0.5523;
@@ -321,56 +330,45 @@ function buildInvestor(svg, id, defs) {
   return { id, L, root, body, head, hairBack, hairFront, ears, feat, eyes, brows, cheeks, mouthClipPath, mouthInner, teeth, tongue, lips };
 }
 
-// ---------------------------------------------------------------- the room
+// ---------------------------------------------------------------- the room (Variant B plum TV-panel studio set)
 function drawBackdrop(svg, defs) {
   const sky = el('linearGradient', { id: 'pr-sky', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-  el('stop', { offset: 0, 'stop-color': '#1a2031' }, sky);
-  el('stop', { offset: 1, 'stop-color': '#252d43' }, sky);
+  el('stop', { offset: 0, 'stop-color': '#321847' }, sky);
+  el('stop', { offset: 1, 'stop-color': '#211031' }, sky);
   el('rect', { x: 0, y: 0, width: VB_W, height: VB_H, fill: 'url(#pr-sky)' }, svg);
 
-  const moonGlow = el('radialGradient', { id: 'pr-moon' }, defs);
-  el('stop', { offset: 0, 'stop-color': '#3a4466', 'stop-opacity': 0.7 }, moonGlow);
-  el('stop', { offset: 1, 'stop-color': '#3a4466', 'stop-opacity': 0 }, moonGlow);
-  el('circle', { cx: 1090, cy: 92, r: 110, fill: 'url(#pr-moon)' }, svg);
-  el('circle', { cx: 1090, cy: 92, r: 44, fill: '#323b58' }, svg);
-
-  // skyline, two layers, a few lit windows
-  const r = rng(7);
-  for (const [fill, minH, maxH, step, winOp] of [['#212839', 140, 300, 70, 0.16], ['#283048', 90, 220, 95, 0.26]]) {
-    let x = -20;
-    while (x < VB_W) {
-      const w = step * (0.6 + r() * 0.7), h = minH + r() * (maxH - minH);
-      el('rect', { x, y: DESK_Y - h, width: w, height: h + 10, fill }, svg);
-      for (let wy = DESK_Y - h + 14; wy < DESK_Y - 16; wy += 18)
-        for (let wx = x + 8; wx < x + w - 10; wx += 16)
-          if (r() < 0.12) el('rect', { x: wx, y: wy, width: 7, height: 9, fill: '#f2cf7a', opacity: winOp }, svg);
-      x += w + 4 + r() * 18;
-    }
+  // subtle vertical arched studio panels behind the investors
+  const archGrad = el('linearGradient', { id: 'pr-arch', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  el('stop', { offset: 0, 'stop-color': '#492566', 'stop-opacity': 0.55 }, archGrad);
+  el('stop', { offset: 1, 'stop-color': '#241136', 'stop-opacity': 0.05 }, archGrad);
+  for (let i = 0; i < 7; i++) {
+    const x = 18 + i * 168;
+    el('rect', { x, y: 26, width: 146, height: DESK_Y - 12, rx: 73, fill: 'url(#pr-arch)' }, svg);
   }
 
-  // soft light behind each investor, so they stand out from the night
+  // warm studio spotlights behind each investor
   const pool = el('radialGradient', { id: 'pr-pool', cx: 0.5, cy: 0.5, r: 0.5 }, defs);
-  el('stop', { offset: 0, 'stop-color': '#a08c78', 'stop-opacity': 0.5 }, pool);
-  el('stop', { offset: 0.55, 'stop-color': '#6d6a7c', 'stop-opacity': 0.22 }, pool);
-  el('stop', { offset: 1, 'stop-color': '#4a5679', 'stop-opacity': 0 }, pool);
-  for (const id of INVESTOR_IDS) el('ellipse', { cx: LOOKS[id].x, cy: 250, rx: 215, ry: 215, fill: 'url(#pr-pool)' }, svg);
+  el('stop', { offset: 0, 'stop-color': '#ffd8b0', 'stop-opacity': 0.34 }, pool);
+  el('stop', { offset: 0.58, 'stop-color': '#c788a8', 'stop-opacity': 0.16 }, pool);
+  el('stop', { offset: 1, 'stop-color': '#321847', 'stop-opacity': 0 }, pool);
+  for (const id of INVESTOR_IDS) el('ellipse', { cx: LOOKS[id].x, cy: 300, rx: 240, ry: 235, fill: 'url(#pr-pool)' }, svg);
 }
 
 function drawDesk(svg) {
-  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 26, fill: '#7d5739' }, svg);
-  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 3, fill: '#966b49' }, svg);
+  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 22, fill: '#e6a938' }, svg);
+  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 4, fill: '#f5c763' }, svg);
   const props = el('g', {}, svg);
   for (const id of INVESTOR_IDS) {
     const g = el('g', { transform: `translate(${LOOKS[id].x} 0)` }, props);
     drawProp(g, LOOKS[id]);
   }
-  el('rect', { x: 0, y: DESK_Y + 26, width: VB_W, height: VB_H - DESK_Y - 26, fill: '#5a3e2b' }, svg);
-  el('rect', { x: 0, y: DESK_Y + 26, width: VB_W, height: 6, fill: '#00000030' }, svg);
+  el('rect', { x: 0, y: DESK_Y + 22, width: VB_W, height: VB_H - DESK_Y - 22, fill: '#6b2b3a' }, svg);
+  el('rect', { x: 0, y: DESK_Y + 22, width: VB_W, height: 7, fill: '#00000033' }, svg);
   const plates = el('g', {}, svg);
   for (const id of INVESTOR_IDS) {
     const x = LOOKS[id].x;
-    el('rect', { x: x - 104, y: 528, width: 208, height: 50, rx: 10, fill: '#00000033' }, plates);
-    el('rect', { x: x - 106, y: 524, width: 212, height: 50, rx: 10, fill: '#efe4cf', class: 'plate', 'data-id': id }, plates);
+    el('rect', { x: x - 104, y: 528, width: 208, height: 50, rx: 10, fill: '#00000038' }, plates);
+    el('rect', { x: x - 106, y: 524, width: 212, height: 50, rx: 10, fill: '#fbf4e4', class: 'plate', 'data-id': id }, plates);
     const t = el('text', { x, y: 547, 'text-anchor': 'middle', class: 'plate-name' }, plates);
     t.textContent = INVESTOR_INFO[id].name;
     const ro = el('text', { x, y: 565, 'text-anchor': 'middle', class: 'plate-role' }, plates);
@@ -612,66 +610,71 @@ export class Panel {
 
     const P = s.parts;
     // lean in = closer to the user: bigger and a bit lower
-    P.body.setAttribute('transform',
-      `translate(0 ${lean * 12 + breath * 0.4}) translate(0 ${HEAD_Y}) scale(${1 + lean * 0.075}) translate(0 ${-HEAD_Y})`);
-    P.head.setAttribute('transform', `translate(${hx} ${hy}) rotate(${rot} 0 ${NECK_PIVOT})`);
-    P.feat.setAttribute('transform', `translate(${yaw * 14} ${pitch * 9})`);
-    P.ears.setAttribute('transform', `translate(${-yaw * 7} ${-pitch * 3})`);
-    P.hairBack.setAttribute('transform', `translate(${-yaw * 4} ${-pitch})`);
-    P.hairFront.setAttribute('transform', `translate(${yaw * 5} ${pitch * 3})`);
+    setAttr(P.body, 'transform',
+      `translate(0 ${r1(lean * 12 + breath * 0.4)}) translate(0 ${HEAD_Y}) scale(${Math.round((1 + lean * 0.075) * 1000) / 1000}) translate(0 ${-HEAD_Y})`);
+    setAttr(P.head, 'transform', `translate(${r1(hx)} ${r1(hy)}) rotate(${r1(rot)} 0 ${NECK_PIVOT})`);
+    setAttr(P.feat, 'transform', `translate(${r1(yaw * 14)} ${r1(pitch * 9)})`);
+    setAttr(P.ears, 'transform', `translate(${r1(-yaw * 7)} ${r1(-pitch * 3)})`);
+    setAttr(P.hairBack, 'transform', `translate(${r1(-yaw * 4)} ${r1(-pitch)})`);
+    setAttr(P.hairFront, 'transform', `translate(${r1(yaw * 5)} ${r1(pitch * 3)})`);
 
     // eyes
+    const yU = r1(EYE_Y - EYE_RY + lid * EYE_RY * 2);
+    const bow = r1(4 * (1 - lid));
+    const lashOp = r1(clamp((lid - 0.06) * 6, 0, 1));
+    const yL = r1(EYE_Y + EYE_RY - squint * 17);
+    const squintCurve = r1(yL - 8 * squint);
     for (const e of P.eyes) {
-      const px = e.cx + gx * 6.5, py = EYE_Y + gy * 6;
-      e.pupil.setAttribute('cx', px); e.pupil.setAttribute('cy', py);
-      e.glint.setAttribute('cx', px + 3); e.glint.setAttribute('cy', py - 4);
-      const yU = EYE_Y - EYE_RY + lid * EYE_RY * 2;
-      const bow = 4 * (1 - lid);
-      e.upper.setAttribute('d', `M${e.cx - 22} ${EYE_Y - 44} L${e.cx + 22} ${EYE_Y - 44} L${e.cx + 22} ${yU} Q${e.cx} ${yU + bow} ${e.cx - 22} ${yU} Z`);
-      e.lash.setAttribute('d', `M${e.cx - 20} ${yU} Q${e.cx} ${yU + bow} ${e.cx + 20} ${yU}`);
-      e.lash.setAttribute('opacity', clamp((lid - 0.06) * 6, 0, 1));
-      const yL = EYE_Y + EYE_RY - squint * 17;
-      e.lower.setAttribute('d', `M${e.cx - 22} ${EYE_Y + 44} L${e.cx - 22} ${yL} Q${e.cx} ${yL - 8 * squint} ${e.cx + 22} ${yL} L${e.cx + 22} ${EYE_Y + 44} Z`);
+      const px = r1(e.cx + gx * 6.5), py = r1(EYE_Y + gy * 6);
+      setAttr(e.pupil, 'cx', px); setAttr(e.pupil, 'cy', py);
+      setAttr(e.glint, 'cx', r1(px + 3)); setAttr(e.glint, 'cy', r1(py - 4));
+      setAttr(e.upper, 'd', `M${e.cx - 22} ${EYE_Y - 44} L${e.cx + 22} ${EYE_Y - 44} L${e.cx + 22} ${yU} Q${e.cx} ${r1(yU + bow)} ${e.cx - 22} ${yU} Z`);
+      setAttr(e.lash, 'd', `M${e.cx - 20} ${yU} Q${e.cx} ${r1(yU + bow)} ${e.cx + 20} ${yU}`);
+      setAttr(e.lash, 'opacity', lashOp);
+      setAttr(e.lower, 'd', `M${e.cx - 22} ${EYE_Y + 44} L${e.cx - 22} ${yL} Q${e.cx} ${squintCurve} ${e.cx + 22} ${yL} L${e.cx + 22} ${EYE_Y + 44} Z`);
     }
     // brows: side -1 is viewer-left; its inner end is on the right
     P.brows.forEach((b, i) => {
       const side = i === 0 ? -1 : 1;
       const extra = side === -1 ? d.browAsym : 0;
-      b.setAttribute('transform', `translate(${side * EYE_DX} ${BROW_Y + d.brow - extra}) rotate(${-side * d.browTilt})`);
+      setAttr(b, 'transform', `translate(${side * EYE_DX} ${r1(BROW_Y + d.brow - extra)}) rotate(${r1(-side * d.browTilt)})`);
     });
 
     // mouth
-    const mx = d.mouthX;
-    const w = 21 + Math.max(0, curve) * 0.75 - Math.max(0, -curve) * 0.15 - open * 0.12;
-    const cornerY = MOUTH_Y - curve * 0.45;
-    const ctrlU = MOUTH_Y + curve * 0.95;
-    const ctrlL = ctrlU + open * 2.3 + Math.max(0, curve) * 0.3;
-    const upper = `M${mx - w} ${cornerY} Q${mx} ${ctrlU} ${mx + w} ${cornerY}`;
+    const mx = r1(d.mouthX);
+    const w = r1(21 + Math.max(0, curve) * 0.75 - Math.max(0, -curve) * 0.15 - open * 0.12);
+    const cornerY = r1(MOUTH_Y - curve * 0.45);
+    const ctrlU = r1(MOUTH_Y + curve * 0.95);
+    const ctrlL = r1(ctrlU + open * 2.3 + Math.max(0, curve) * 0.3);
+    const upper = `M${r1(mx - w)} ${cornerY} Q${mx} ${ctrlU} ${r1(mx + w)} ${cornerY}`;
     if (open > 1.2) {
-      const inner = `${upper} Q${mx} ${ctrlL} ${mx - w} ${cornerY} Z`;
-      P.mouthInner.setAttribute('d', inner);
-      P.mouthClipPath.setAttribute('d', inner);
-      P.lips.setAttribute('d', inner);
-      P.mouthInner.setAttribute('opacity', 1);
-      const mid = (cornerY + ctrlU) / 2;
+      const inner = `${upper} Q${mx} ${ctrlL} ${r1(mx - w)} ${cornerY} Z`;
+      setAttr(P.mouthInner, 'd', inner);
+      setAttr(P.mouthClipPath, 'd', inner);
+      setAttr(P.lips, 'd', inner);
+      setAttr(P.mouthInner, 'opacity', 1);
       if (curve > 4) {
+        const mid = (cornerY + ctrlU) / 2;
         const th2 = Math.min(open * 0.6, 8);
-        P.teeth.setAttribute('x', mx - w); P.teeth.setAttribute('y', Math.min(cornerY, ctrlU) - 12);
-        P.teeth.setAttribute('width', w * 2); P.teeth.setAttribute('height', Math.max(0, mid + th2 - Math.min(cornerY, ctrlU) + 12));
-        P.teeth.setAttribute('opacity', 1);
-      } else P.teeth.setAttribute('opacity', 0);
-      const lowMid = (cornerY + ctrlL) / 2;
-      P.tongue.setAttribute('cx', mx); P.tongue.setAttribute('cy', lowMid + 2);
-      P.tongue.setAttribute('rx', w * 0.55); P.tongue.setAttribute('ry', Math.max(2, open * 0.7));
-      P.tongue.setAttribute('opacity', open > 4 ? 1 : 0);
+        setAttr(P.teeth, 'x', r1(mx - w)); setAttr(P.teeth, 'y', r1(Math.min(cornerY, ctrlU) - 12));
+        setAttr(P.teeth, 'width', r1(w * 2)); setAttr(P.teeth, 'height', r1(Math.max(0, mid + th2 - Math.min(cornerY, ctrlU) + 12)));
+        setAttr(P.teeth, 'opacity', 1);
+      } else setAttr(P.teeth, 'opacity', 0);
+      if (open > 4) {
+        const lowMid = (cornerY + ctrlL) / 2;
+        setAttr(P.tongue, 'cx', mx); setAttr(P.tongue, 'cy', r1(lowMid + 2));
+        setAttr(P.tongue, 'rx', r1(w * 0.55)); setAttr(P.tongue, 'ry', r1(Math.max(2, open * 0.7)));
+        setAttr(P.tongue, 'opacity', 1);
+      } else setAttr(P.tongue, 'opacity', 0);
     } else {
-      P.lips.setAttribute('d', upper);
-      P.mouthInner.setAttribute('opacity', 0);
-      P.teeth.setAttribute('opacity', 0);
-      P.tongue.setAttribute('opacity', 0);
+      setAttr(P.lips, 'd', upper);
+      setAttr(P.mouthInner, 'opacity', 0);
+      setAttr(P.teeth, 'opacity', 0);
+      setAttr(P.tongue, 'opacity', 0);
     }
     // cheeks blush a little when smiling and rise with smiling eyes
-    const blushOp = 0.12 + d.blush * 0.35 + Math.max(0, curve - REST_CURVE) / 14 * 0.2;
-    P.cheeks.forEach(c => { c.setAttribute('opacity', clamp(blushOp, 0, 0.85)); c.setAttribute('cy', 278 - squint * 5); });
+    const blushOp = r1(clamp(0.12 + d.blush * 0.35 + Math.max(0, curve - REST_CURVE) / 14 * 0.2, 0, 0.85));
+    const cheekY = r1(278 - squint * 5);
+    P.cheeks.forEach(c => { setAttr(c, 'opacity', blushOp); setAttr(c, 'cy', cheekY); });
   }
 }

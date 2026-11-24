@@ -8,6 +8,8 @@ Practice mode (no key, no cost): set PITCHROOM_FAKE=1 in .env. Speech-to-text th
 returns placeholder text and cues are random. Voices come from Kokoro (free, offline)
 if it is installed, else from the browser. See the "speech out" section.
 """
+import asyncio
+from contextlib import asynccontextmanager
 import hashlib
 import json
 import os
@@ -32,6 +34,7 @@ TTS_CACHE.mkdir(exist_ok=True)
 
 FAKE = os.getenv("PITCHROOM_FAKE", "0") == "1" or not os.getenv("OPENAI_API_KEY")
 LLM_MODEL = os.getenv("LLM_MODEL", "gpt-5-nano")
+QA_LLM_MODEL = os.getenv("QA_LLM_MODEL", LLM_MODEL)
 STT_MODEL = os.getenv("STT_MODEL", "gpt-4o-mini-transcribe")
 TTS_MODEL = os.getenv("TTS_MODEL", "gpt-4o-mini-tts")
 
@@ -59,16 +62,38 @@ CUE_MEANINGS = (
     "smile = 'I like that' (a strong, convincing point for this investor)"
 )
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    threading.Thread(target=warm_up_voices, daemon=True).start()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 # --------------------------------------------------------------------------- helpers
-def llm_json(system: str, user: str, schema: dict, name: str) -> dict:
-    """One gpt-5-nano call that must return JSON matching `schema`."""
+ROLE_FOCUS = {
+    "numbers": "Ask ONLY about money: pricing, revenue, costs, unit economics, or customer acquisition cost.",
+    "cautious": "Ask ONLY about risk: competition, what could go wrong, or whether the team can execute.",
+    "vision": "Ask ONLY about user need or scale: who really needs this, or how this can grow big.",
+}
+
+
+def llm_json(
+    system: str,
+    user: str | None,
+    schema: dict,
+    name: str,
+    model: str | None = None,
+    effort: str = "minimal",
+    messages: list[dict] | None = None,
+) -> dict:
+    """One structured JSON LLM call matching `schema`."""
+    msgs = [{"role": "system", "content": system}] + (messages if messages is not None else [{"role": "user", "content": user or ""}])
     resp = client.chat.completions.create(
-        model=LLM_MODEL,
-        reasoning_effort="minimal",  # keeps latency low; the cue must appear within ~3 s
-        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+        model=model or LLM_MODEL,
+        reasoning_effort=effort,
+        messages=msgs,
         response_format={"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}},
     )
     return json.loads(resp.choices[0].message.content)
@@ -103,8 +128,16 @@ def personas_text() -> str:
 
 
 # --------------------------------------------------------------------------- speech in
+def _audio_filename(filename: str | None, content_type: str | None) -> tuple[str, str]:
+    ct = (content_type or "audio/webm").split(";")[0].strip().lower()
+    ext_map = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/mpeg": "mp3", "audio/wav": "wav"}
+    ext = ext_map.get(ct, "webm")
+    name = filename if filename and "." in filename else f"speech.{ext}"
+    return name, ct
+
+
 @app.post("/api/transcribe")
-async def transcribe(audio: UploadFile = File(...)):
+async def transcribe(audio: UploadFile = File(...), hint: str = Form("")):
     data = await audio.read()
     t0 = time.time()
     if FAKE:
@@ -115,12 +148,21 @@ async def transcribe(audio: UploadFile = File(...)):
             "Students waste hours looking for a quiet place to study.",
             "",
         ]) if len(data) > 2000 else ""
-    else:
-        r = client.audio.transcriptions.create(
-            model=STT_MODEL, file=(audio.filename or "speech.webm", data, audio.content_type or "audio/webm"),
-            language="en",
+        return {"text": text, "ms": int((time.time() - t0) * 1000)}
+    # Very small blobs (e.g. accidental quick push-to-talk tap) are header-only and rejected by OpenAI
+    if len(data) < 1200:
+        return {"text": "", "ms": int((time.time() - t0) * 1000), "skipped": "too_short"}
+    name, ct = _audio_filename(audio.filename, audio.content_type)
+    stt_prompt = f"Startup pitch and investor Q&A{f' about {hint}' if hint else ''}."
+    try:
+        r = await asyncio.to_thread(
+            client.audio.transcriptions.create,
+            model=STT_MODEL, file=(name, data, ct), language="en", prompt=stt_prompt,
         )
         text = r.text.strip()
+    except Exception as e:
+        print("transcribe error:", e)
+        return {"text": "", "ms": int((time.time() - t0) * 1000), "error": "audio_rejected"}
     return {"text": text, "ms": int((time.time() - t0) * 1000)}
 
 
@@ -138,20 +180,22 @@ def pitch_cues(req: PitchChunk):
         raw = {inv: random.choice(CUES + ["none", "none"]) for inv in INVESTORS}
     else:
         system = (
-            "You control the facial reactions of three investors listening to a startup pitch.\n"
+            "You control the facial reactions of three investors listening to a live student startup pitch.\n"
             f"Investors:\n{personas_text()}\n"
             f"Cues: {CUE_MEANINGS}; none = keep a neutral resting face.\n"
-            "For the latest line of the pitch, pick one cue per investor, judged from that investor's own interests. "
-            "Use 'none' for investors who would not react strongly. Usually at most one or two investors react. "
-            "Different investors may react differently to the same line."
+            "Rules:\n"
+            "- Judge ONLY what the founder actually said in the latest line (with earlier lines as context).\n"
+            "- The startup card is background reference only; never react as if the founder said facts from the card that are not in their speech.\n"
+            "- Pick one cue per investor from that investor's own interests. Different investors should react differently when a line matters to one but not another.\n"
+            "- Use 'none' for investors who would not react strongly to this line (usually 1 or 2 investors react, not all 3 unless it is a major claim)."
         )
         user = (
-            f"Startup card: {req.startup}\n"
-            f"Earlier in the pitch: {' '.join(req.context[-3:]) or '(start of pitch)'}\n"
-            f"Latest line: \"{req.text}\""
+            f"Background startup card (reference only, do not assume the founder mentioned all of it): {req.startup}\n"
+            f"Earlier in the pitch: {' '.join(req.context[-4:]) or '(start of pitch)'}\n"
+            f"Latest spoken line: \"{req.text}\""
         )
         try:
-            raw = llm_json(system, user, cue_schema(True), "pitch_cues")
+            raw = llm_json(system, user, cue_schema(True), "pitch_cues", model=LLM_MODEL)
         except Exception as e:  # network / API error -> everyone stays neutral
             print("cue error:", e)
             raw = {}
@@ -165,6 +209,7 @@ class QuestionReq(BaseModel):
     pitch: str
     startup: str = ""
     asked: list[str] = []
+    history: list[dict] = []
 
 
 # Practice-mode lines (no key). The voice warm-up below speaks them once at startup, so they play at once.
@@ -182,18 +227,54 @@ FAKE_VERDICTS = {
 }
 
 
+def format_history(history: list[dict]) -> str:
+    if not history:
+        return "(none yet)"
+    return "\n".join(
+        f"- {h.get('investor', '')} asked: \"{h.get('question', '')}\" | Founder answered: \"{h.get('answer', '')}\""
+        for h in history
+    )
+
+
 @app.post("/api/question")
 def question(req: QuestionReq):
     if FAKE:
         return {"question": FAKE_QUESTIONS[req.investor]}
-    system = (
-        f"You are {PERSONAS[req.investor]} You just heard a short student pitch for a fictional startup. "
-        "Ask exactly one short, concrete question (max 25 words) that fits your role and refers to something in "
-        "the pitch or something important that was missing. Speak naturally, no preamble."
-    )
-    user = f"Startup card: {req.startup}\nPitch transcript: {req.pitch}\nQuestions already asked: {req.asked}"
-    r = llm_json(system, user, {"type": "object", "properties": {"question": {"type": "string"}},
-                                "required": ["question"], "additionalProperties": False}, "question")
+    pitch_clean = req.pitch.strip()
+    has_pitch = len(pitch_clean.split()) >= 5
+    name = PERSONAS[req.investor].split(",")[0]
+    if has_pitch:
+        system = (
+            f"You are {PERSONAS[req.investor]}\n"
+            f"Your angle for this turn: {ROLE_FOCUS[req.investor]}\n"
+            "Rules:\n"
+            "- Ask ONE short spoken question (max 18 words, ONE question mark; do NOT join two questions with 'and').\n"
+            "- Stay strictly inside YOUR angle (do not ask another investor's topic).\n"
+            "- Build on what the founder actually said in the pitch and earlier Q&A. NEVER repeat a question already asked.\n"
+            "- NEVER invent facts or cities from outside the conversation. Speak directly to the founder, no preamble."
+        )
+        msgs = [{"role": "user", "content": f"Founder's pitch: {pitch_clean}"}]
+        for h in req.history:
+            msgs.append({"role": "assistant", "content": f"{h.get('investor', '')}: {h.get('question', '')}"})
+            msgs.append({"role": "user", "content": h.get("answer", "")})
+        if req.asked:
+            msgs.append({"role": "user", "content": f"(Already asked — do NOT repeat: {req.asked}. Now it is {name}'s turn to ask ONE short question from their own angle.)"})
+        else:
+            msgs.append({"role": "user", "content": f"(Now it is {name}'s turn to ask ONE short question from their own angle.)"})
+        r = llm_json(system, None, {"type": "object", "properties": {"question": {"type": "string"}},
+                                    "required": ["question"], "additionalProperties": False},
+                     "question", model=QA_LLM_MODEL, effort="low", messages=msgs)
+    else:
+        system = (
+            f"You are {PERSONAS[req.investor]} The founder moved to Q&A without delivering a pitch yet.\n"
+            f"Your angle: {ROLE_FOCUS[req.investor]}\n"
+            "Ask ONE short, polite question (max 18 words) inviting them to briefly explain the part of their idea you care about most. "
+            "Do NOT pretend they already pitched or mention any specific startup facts. Speak naturally, no preamble."
+        )
+        user = f"Earlier Q&A:\n{format_history(req.history)}\nQuestions already asked: {req.asked}"
+        r = llm_json(system, user, {"type": "object", "properties": {"question": {"type": "string"}},
+                                    "required": ["question"], "additionalProperties": False},
+                     "question", model=QA_LLM_MODEL, effort="low")
     return {"question": r["question"]}
 
 
@@ -203,6 +284,8 @@ class AnswerReq(BaseModel):
     answer: str
     pitch: str = ""
     startup: str = ""
+    history: list[dict] = []
+    typed: bool = False
 
 
 @app.post("/api/answer")
@@ -211,28 +294,45 @@ def answer(req: AnswerReq):
     if FAKE:
         raw = {inv: random.choice(CUES) for inv in INVESTORS}
         reply = FAKE_REPLY
+        understood = True
     else:
         system = (
-            "Three investors heard a startup pitch. One of them asked a question and the founder answered.\n"
+            "Three investors are in a Q&A after a startup pitch. One investor asked a question and the founder answered.\n"
             f"Investors:\n{personas_text()}\n"
             f"Cues: {CUE_MEANINGS}.\n"
-            f"Return (1) a cue for EACH investor showing how they react to the answer, from their own interests, and "
-            f"(2) a short spoken reply (max 20 words) from {req.investor}, the investor who asked. The reply "
-            "acknowledges the answer and fits that investor's cue. Do not ask another question."
+            "Return:\n"
+            "1. understood (boolean): false ONLY if the founder's answer is garbled speech-to-text, gibberish, cut off, or makes no sense at all. "
+            "If it is a real spoken answer (even brief, uncertain, or weak), set understood = true.\n"
+            "2. A cue for EACH investor showing how they react to the answer, judged strictly from what the founder actually said and that investor's interests.\n"
+            f"3. A short spoken reply (max 16 words) from {req.investor}, the investor who asked. "
+            "Write natural spoken English in first person (no name prefix). "
+            "Give a real in-character reaction (e.g., whether that reassures you or still leaves a concern) — do NOT just echo or paraphrase the founder's sentence back to them. Do not ask another question."
         )
-        user = (f"Startup card: {req.startup}\nPitch: {req.pitch}\n"
-                f"{req.investor} asked: \"{req.question}\"\nFounder answered: \"{req.answer}\"")
+        user = (
+            f"Pitch transcript: \"{req.pitch.strip() or '(no pitch spoken)'}\"\n"
+            f"Earlier Q&A:\n{format_history(req.history)}\n"
+            f"{req.investor} asked: \"{req.question}\"\n"
+            f"Founder answered: \"{req.answer}\""
+        )
         schema = cue_schema(False)
-        schema = {**schema, "properties": {**schema["properties"], "reply": {"type": "string"}},
-                  "required": INVESTORS + ["reply"]}
+        schema = {
+            **schema,
+            "properties": {
+                **schema["properties"],
+                "understood": {"type": "boolean"},
+                "reply": {"type": "string"},
+            },
+            "required": INVESTORS + ["understood", "reply"],
+        }
         try:
-            raw = llm_json(system, user, schema, "answer")
+            raw = llm_json(system, user, schema, "answer", model=QA_LLM_MODEL, effort="low")
             reply = raw.get("reply", "")
+            understood = True if req.typed else bool(raw.get("understood", True))
         except Exception as e:
             print("answer error:", e)
-            raw, reply = {}, "Thank you."
+            raw, reply, understood = {}, "Thank you.", True
     cues, fallbacks = clean_cues(raw, allow_none=False)
-    return {"reply": reply, "cues": cues, "fallbacks": fallbacks, "ms": int((time.time() - t0) * 1000)}
+    return {"understood": understood, "reply": reply, "cues": cues, "fallbacks": fallbacks, "ms": int((time.time() - t0) * 1000)}
 
 
 class VerdictReq(BaseModel):
@@ -247,19 +347,21 @@ def verdicts(req: VerdictReq):
         picks = {inv: random.choice(["in", "out"]) for inv in INVESTORS}
         return {inv: {"decision": d, "line": FAKE_VERDICTS[inv][d]} for inv, d in picks.items()}
     system = (
-        "Three investors give their final verdict on a student startup pitch.\n"
+        "Three investors give their final spoken verdict on a student startup pitch.\n"
         f"Investors:\n{personas_text()}\n"
-        "Each says in ONE sentence (max 22 words) whether they are in or out and why. The verdict must fit the "
-        "facial cues that investor showed during the session (many smiles -> likely in; many frowns or tilts -> "
-        "likely out), because the founder saw those faces."
+        "Each speaks ONE natural sentence (10 to 22 words) in first person: state one concrete reason from the pitch or Q&A, then end with \"I'm in.\" or \"I'm out.\" (say it once, only at the end).\n"
+        "Rules:\n"
+        "- Speak naturally as the investor (NO name prefix like 'Hale:', NO note-taking fragments, NEVER mention 'smiles', 'frowns', 'cues', or 'faces').\n"
+        "- Base your verdict STRICTLY on what the founder actually said in the transcript.\n"
+        "- Match the decision to the sentiment of the cues shown (mostly smiles -> 'in'; mostly frowns/tilts or almost nothing pitched -> 'out')."
     )
-    user = f"Startup card: {req.startup}\nTranscript:\n{req.transcript}\nCues shown per investor: {json.dumps(req.cue_counts)}"
+    user = f"Transcript:\n{req.transcript or '(almost nothing was said)'}\nCues shown per investor: {json.dumps(req.cue_counts)}"
     one = {"type": "object", "properties": {"decision": {"type": "string", "enum": ["in", "out"]},
                                             "line": {"type": "string"}},
            "required": ["decision", "line"], "additionalProperties": False}
     schema = {"type": "object", "properties": {inv: one for inv in INVESTORS}, "required": INVESTORS,
               "additionalProperties": False}
-    return llm_json(system, user, schema, "verdicts")
+    return llm_json(system, user, schema, "verdicts", model=QA_LLM_MODEL, effort="low")
 
 
 # --------------------------------------------------------------------------- speech out
@@ -419,10 +521,15 @@ class LogEvent(BaseModel):
     event: dict
 
 
+_log_lock = threading.Lock()
+
+
 @app.post("/api/log")
 def write_log(ev: LogEvent):
-    with log_path(ev.participant).open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"server_time": time.time(), **ev.event}, ensure_ascii=False) + "\n")
+    line = json.dumps({"server_time": time.time(), **ev.event}, ensure_ascii=False) + "\n"
+    with _log_lock:
+        with log_path(ev.participant).open("a", encoding="utf-8") as f:
+            f.write(line)
     return {"ok": True}
 
 
@@ -442,7 +549,7 @@ def list_logs():
 
 @app.get("/api/status")
 def status():
-    return {"fake": FAKE, "llm": LLM_MODEL, "stt": STT_MODEL, "tts": pick_tts_engine(), "tts_model": TTS_MODEL}
+    return {"fake": FAKE, "llm": LLM_MODEL, "qa_llm": QA_LLM_MODEL, "stt": STT_MODEL, "tts": pick_tts_engine(), "tts_model": TTS_MODEL}
 
 
 FIXED_LINES = ["Sorry, I didn't catch that. Could you say it again?",
@@ -461,11 +568,6 @@ def warm_up_voices():
         print("  Voices warmed up.")
     except Exception as e:
         print("  voice warm-up failed:", e)
-
-
-@app.on_event("startup")
-def _start_warm_up():
-    threading.Thread(target=warm_up_voices, daemon=True).start()
 
 
 class FreshStaticFiles(StaticFiles):

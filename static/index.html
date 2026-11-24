@@ -7,90 +7,158 @@
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<main>
-  <header id="topbar"></header>
-
-  <!-- 1. setup -->
-  <section id="s-setup">
-    <div class="hero-strip" id="hero"></div>
-    <div class="intro">
-      <h1>Pitch your startup to three investors.</h1>
-      <p class="lede">They react to what you say while you talk. Then each one asks you a question, and at the end they say if they're in or out.</p>
+<body class="studio-page">
+<div class="studio-shell">
+  <!-- LEFT: TV-PANEL STUDIO STAGE -->
+  <section class="studio-stage dim" id="studio-stage">
+    <div class="studio-top">
+      <header id="topbar"></header>
+      <div class="studio-meta">
+        <span class="timer hidden" id="pitch-timer">0:00 / 2:00</span>
+      </div>
     </div>
-    <div class="setup-row">
-      <label class="field">Participant number <input id="pid" value="P01" autocomplete="off"></label>
-      <label class="check"><input type="checkbox" id="chk-consent"> Consent form signed</label>
-      <label class="check"><input type="checkbox" id="chk-headset"> Headset on</label>
-      <span class="faint">Use Chrome or Edge.</span>
-    </div>
-    <div class="section-head"><h2>Choose a startup</h2><span class="faint">It's made up. You can invent extra details.</span></div>
-    <div id="cards" class="cards"></div>
-    <div class="start-bar">
-      <button class="primary big" id="btn-prepare" disabled>Start preparing</button>
-      <span class="faint" id="start-hint">Choose a startup first.</span>
-    </div>
-    <p class="notice error hidden" id="mic-error" style="margin-top:16px"></p>
+    <div class="stage-wrap" id="stage"></div>
   </section>
 
-  <!-- 2. prepare -->
-  <section id="s-prepare" class="hidden">
-    <div class="prep">
-      <div id="my-card"></div>
-      <div>
-        <div class="clock"><span class="big" id="prep-timer">3:00</span><span class="muted">to prepare.<br>Start whenever you're ready.</span></div>
-        <ol class="steps">
-          <li><span>Pitch for about <b>two minutes</b>. The investors react while you talk.</span></li>
-          <li><span>Each investor asks you one question. <b>Hold <kbd>Space</kbd></b> while you answer.</span></li>
-          <li><span>They tell you if they're in or out.</span></li>
+  <!-- RIGHT: CONTINUOUS CONVERSATION & CONTROL COLUMN -->
+  <aside class="studio-col">
+    <!-- 1. CHECK-IN GATE -->
+    <section id="v-checkin" class="col-view">
+      <div class="col-body">
+        <h1 class="col-title">Session check-in</h1>
+        <p class="col-sub">Confirm these before starting.</p>
+
+        <div class="id-card">
+          <label for="pid">Participant ID</label>
+          <input id="pid" value="P01" autocomplete="off" maxlength="12">
+        </div>
+
+        <div class="gate-list">
+          <button type="button" class="gate-card" id="gate-consent" aria-pressed="false">
+            <span class="gate-check" aria-hidden="true">✓</span>
+            <span class="gate-copy">
+              <b>Consent form signed</b>
+              <span>Signed before starting the session.</span>
+            </span>
+          </button>
+          <button type="button" class="gate-card" id="gate-headset" aria-pressed="false">
+            <span class="gate-check" aria-hidden="true">✓</span>
+            <span class="gate-copy">
+              <b>Headset on and mic ready</b>
+              <span>Headset worn and microphone connected.</span>
+            </span>
+          </button>
+        </div>
+
+        <p class="notice hidden" id="browser-warn">Open this page in Chrome or Edge for reliable audio recording.</p>
+        <p class="notice error hidden" id="mic-error"></p>
+      </div>
+      <div class="col-foot">
+        <button class="primary big full" id="btn-enter" disabled>Complete both checks to enter</button>
+      </div>
+    </section>
+
+    <!-- 2. CHOOSE STARTUP -->
+    <section id="v-choose" class="col-view hidden">
+      <div class="col-body">
+        <div class="chat-feed">
+          <div class="chat-msg" style="--c:#7d9fd6"><b>Mr. Hale</b>Welcome in. I focus on risks, competition, and the team.</div>
+          <div class="chat-msg" style="--c:#5cc7ae"><b>Ms. Okafor</b>I look at the numbers and growth. Which startup are you pitching today?</div>
+        </div>
+
+        <div class="startup-chips" id="cards" role="group" aria-label="Choose a startup"></div>
+
+        <div id="chosen-wrap" class="hidden">
+          <div class="chat-msg" style="--c:#a996ea;margin-bottom:10px"><b>Sam</b>Take a look at the facts. You can invent extra details too.</div>
+          <div class="paper-card" id="chosen-card"></div>
+        </div>
+      </div>
+      <div class="col-foot">
+        <button class="primary big full" id="btn-prepare" disabled>Choose a startup to continue</button>
+      </div>
+    </section>
+
+    <!-- 3. PREPARE -->
+    <section id="v-prepare" class="col-view hidden">
+      <div class="col-body">
+        <div class="prep-head">
+          <span class="prep-clock" id="prep-timer">3:00</span>
+          <div>
+            <b>Prepare your pitch</b>
+            <span class="col-sub" style="margin:0;display:block">About two minutes. Start when ready.</span>
+          </div>
+        </div>
+
+        <div class="paper-card" id="prep-card"></div>
+
+        <ol class="mini-steps">
+          <li><b>Pitch for about two minutes.</b> The mic stays open and the investors react as you talk.</li>
+          <li><b>Answer three questions.</b> Hold <kbd>Space</kbd> or the mic button while you speak.</li>
+          <li><b>Hear the verdicts.</b> Each investor tells you if they are in or out.</li>
         </ol>
-        <div class="miccheck"><span>Microphone</span><span class="meter"><i id="prep-meter"></i></span><span id="mic-hint">Say something to test it.</span></div>
-        <button class="primary big" id="btn-pitch">I'm ready, start the pitch</button>
-      </div>
-    </div>
-  </section>
 
-  <!-- 3-5. the room -->
-  <section id="s-room" class="hidden">
-    <div class="roombar">
-      <ol class="stepper" id="stepper">
-        <li data-step="pitch"><span>Pitch</span></li>
-        <li data-step="qa"><span>Questions</span></li>
-        <li data-step="verdict"><span>Verdicts</span></li>
-      </ol>
-      <span class="timer hidden" id="pitch-timer"></span>
-      <span class="status"><span class="dot" id="dot"></span><span id="status">Getting ready</span></span>
-    </div>
-    <div class="stage" id="stage"></div>
-    <div class="desk">
-      <div class="caption" id="caption" aria-live="polite"></div>
-      <div id="pitch-ctl" class="pitch-ctl hidden">
-        <span class="mic-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Mic</span>
-        <span class="meter" id="room-meter" title="Microphone level"><i></i></span>
-        <button class="primary" id="btn-endpitch">I'm done with my pitch</button>
+        <div class="miccheck">
+          <span>Mic check</span>
+          <span class="meter"><i id="prep-meter"></i></span>
+          <span id="mic-hint">Say something to test it.</span>
+        </div>
       </div>
-      <div id="ptt" class="ptt hidden">
-        <button class="ptt-btn" id="btn-ptt" aria-label="Hold to talk">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-        </button>
-        <div class="ptt-text" id="ptt-text"><b>Hold <kbd>Space</kbd> while you answer,</b><br>or press and hold the button.</div>
+      <div class="col-foot">
+        <button class="primary big full" id="btn-pitch">Start the pitch</button>
       </div>
-      <div id="typed" class="typed hidden">
-        <input id="typed-input" placeholder="Type your answer and press Enter" autocomplete="off">
-        <button class="primary" id="btn-typed">Send</button>
-      </div>
-    </div>
-    <details class="drawer"><summary>Transcript for the researcher</summary><ol id="transcript"></ol></details>
-  </section>
+    </section>
 
-  <!-- 6. end -->
-  <section id="s-end" class="hidden">
-    <h1 style="margin-top:12px">Thank you!</h1>
-    <p class="lede muted" style="margin-top:10px">Here is what the investors decided.</p>
-    <div class="verdicts" id="verdict-cards"></div>
-    <div class="row"><a class="btn primary big" id="next-link" href="replay.html">Continue to the replay</a></div>
-  </section>
-</main>
+    <!-- 4. LIVE PITCH / Q&A / VERDICTS -->
+    <section id="v-live" class="col-view hidden">
+      <div class="live-head">
+        <ol class="stepper" id="stepper">
+          <li data-step="pitch"><span>Pitch</span></li>
+          <li data-step="qa"><span>Questions</span></li>
+          <li data-step="verdict"><span>Verdicts</span></li>
+        </ol>
+        <span class="status"><span class="dot" id="dot"></span><span id="status">Getting ready</span></span>
+      </div>
+
+      <div class="col-body live-feed" id="live-feed">
+        <ol class="transcript-list" id="transcript"></ol>
+      </div>
+
+      <div class="col-foot live-dock">
+        <div id="pitch-ctl" class="pitch-ctl hidden">
+          <div class="pitch-mic-row">
+            <span class="mic-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Mic live</span>
+            <span class="meter" id="room-meter" title="Microphone level"><i></i></span>
+          </div>
+          <button class="primary big full" id="btn-endpitch">I'm done with my pitch</button>
+        </div>
+
+        <div id="ptt" class="ptt hidden">
+          <button class="ptt-btn" id="btn-ptt" aria-label="Hold to talk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <div class="ptt-text" id="ptt-text"><b>Hold <kbd>Space</kbd> while you answer,</b><br>or press and hold the button.</div>
+        </div>
+
+        <div id="typed" class="typed hidden">
+          <input id="typed-input" placeholder="Type your answer and press Enter" autocomplete="off">
+          <button class="primary" id="btn-typed">Send</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. FINAL VERDICTS -->
+    <section id="v-end" class="col-view hidden">
+      <div class="col-body">
+        <h2 class="col-title" style="font-size:28px">Final verdicts</h2>
+        <p class="col-sub">Here is what the three investors decided.</p>
+        <div class="verdicts-stack" id="verdict-cards"></div>
+      </div>
+      <div class="col-foot">
+        <a class="btn primary big full" id="next-link" href="replay.html">Continue to the replay</a>
+      </div>
+    </section>
+  </aside>
+</div>
 <script type="module" src="session.js"></script>
 </body>
 </html>
