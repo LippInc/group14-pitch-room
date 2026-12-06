@@ -47,12 +47,12 @@ CUES = ["nod", "tilt", "frown", "smile"]
 INVESTORS = ["cautious", "numbers", "vision"]
 
 PERSONAS = {
-    "cautious": "Hale, the cautious investor. Cares about risks, competition and whether the team can pull it off. "
-                "Polite but hard to convince.",
-    "numbers": "Okafor, the numbers investor. Cares about revenue, costs, growth and unit economics. "
-               "Direct and sharp.",
-    "vision": "Sam, the vision investor. Cares about the market, the user need and how big this could become. "
-              "Curious and enthusiastic, but dislikes vague buzzwords.",
+    "cautious": "Hale, the cautious investor. Cares about risks, competition, and whether a small team can pull it off. "
+                "Polite but skeptical.",
+    "numbers": "Okafor, the numbers investor. Cares about pricing, costs, and how the business actually makes money. "
+               "Direct, practical, and plain-spoken.",
+    "vision": "Sam, the vision investor. Cares about who really needs this and how it could grow to more people. "
+              "Curious and enthusiastic, but dislikes buzzwords.",
 }
 
 CUE_MEANINGS = (
@@ -73,9 +73,9 @@ app = FastAPI(lifespan=lifespan)
 
 # --------------------------------------------------------------------------- helpers
 ROLE_FOCUS = {
-    "numbers": "Ask ONLY about money: pricing, revenue, costs, unit economics, or customer acquisition cost.",
-    "cautious": "Ask ONLY about risk: competition, what could go wrong, or whether the team can execute.",
-    "vision": "Ask ONLY about user need or scale: who really needs this, or how this can grow big.",
+    "numbers": "Ask ONLY a simple, everyday money question: pricing, costs, why people will pay, or how you make money (e.g. 'Why would students pay for this if free options exist?').",
+    "cautious": "Ask ONLY a simple, everyday risk question: what could go wrong, what if a bigger competitor copies it, or how a small team can handle it.",
+    "vision": "Ask ONLY a simple, everyday user or growth question: who needs this most, why they would keep using it, or how it grows beyond one city.",
 }
 
 
@@ -186,6 +186,7 @@ def pitch_cues(req: PitchChunk):
             "Rules:\n"
             "- Judge ONLY what the founder actually said in the latest line (with earlier lines as context).\n"
             "- The startup card is background reference only; never react as if the founder said facts from the card that are not in their speech.\n"
+            "- If the line is not actually part of a pitch (e.g., a greeting, mic check, filler, or hesitation), keep investors neutral ('none') or at most one 'tilt'.\n"
             "- Pick one cue per investor from that investor's own interests. Different investors should react differently when a line matters to one but not another.\n"
             "- Use 'none' for investors who would not react strongly to this line (usually 1 or 2 investors react, not all 3 unless it is a major claim)."
         )
@@ -201,6 +202,182 @@ def pitch_cues(req: PitchChunk):
             raw = {}
     cues, fallbacks = clean_cues(raw, allow_none=True)
     return {"cues": cues, "fallbacks": fallbacks, "ms": int((time.time() - t0) * 1000)}
+
+
+# --------------------------------------------------------------------------- pitch readiness check
+class PitchCheckReq(BaseModel):
+    pitch: str = ""
+    startup: str = ""
+    attempt: int = 1
+    reason: str = "button"  # "button" | "time" | "silence_nudge"
+    history: list[dict] = []
+
+
+FAKE_NO_PITCH_VERDICTS = {
+    "cautious": "Since nothing was pitched today, we're skipping questions — I can't back an idea I haven't heard, so I'm out.",
+    "numbers": "Without a pitch or any numbers on the table, there's nothing for me to invest in — I'm out.",
+    "vision": "Come back whenever you're ready to share what you're building with us — for now, I'm out.",
+}
+
+_FAKE_REPROMPTS = {
+    "silence_nudge": [
+        ("vision", {"cautious": "none", "numbers": "none", "vision": "tilt"},
+         "Take your time — whenever you're ready, jump in and tell us what you're building."),
+        ("numbers", {"cautious": "none", "numbers": "tilt", "vision": "none"},
+         "Just checking in — we haven't heard anything yet, so make sure your mic is picking you up."),
+    ],
+    "empty": [
+        ("vision", {"cautious": "none", "numbers": "tilt", "vision": "tilt"},
+         "Hold on, we didn't hear your pitch yet — walk us through your idea whenever you're ready."),
+        ("cautious", {"cautious": "tilt", "numbers": "none", "vision": "none"},
+         "Nothing came through on our end. Check your mic and give us a quick pitch when you're set."),
+    ],
+    "offtopic": [
+        ("cautious", {"cautious": "tilt", "numbers": "none", "vision": "none"},
+         "We heard you, just not the startup idea yet — tell us what you're building and who it helps."),
+        ("numbers", {"cautious": "none", "numbers": "tilt", "vision": "none"},
+         "Before we ask questions, give us the pitch — what's the product and why does it matter?"),
+    ],
+}
+
+_DECLINE_PHRASES = (
+    "no pitch", "don't have a pitch", "dont have a pitch", "nothing to pitch",
+    "skip", "i give up", "never mind", "nevermind", "not pitching", "don't want to pitch",
+)
+
+
+def _format_pitch_history(history: list[dict]) -> str:
+    if not history:
+        return "(none — Ms. Okafor just welcomed the founder to start pitching)"
+    return "\n".join(
+        f"- Founder: \"{h.get('founder', '(silence)')}\" -> {h.get('speaker', 'Investor')}: \"{h.get('line', '')}\""
+        for h in history
+    )
+
+
+@app.post("/api/pitch_check")
+def pitch_check(req: PitchCheckReq):
+    """Dynamically decide whether the founder actually presented a pitch, need an in-character
+    re-prompt, or ended without presenting one."""
+    t0 = time.time()
+    pitch_clean = req.pitch.strip()
+    is_nudge = req.reason == "silence_nudge"
+
+    if FAKE:
+        if is_nudge:
+            sp, raw_cues, line = random.choice(_FAKE_REPROMPTS["silence_nudge"])
+            cues, _ = clean_cues(raw_cues, allow_none=True)
+            return {"status": "needs_pitch", "speaker": sp, "cues": cues, "line": line, "ms": int((time.time() - t0) * 1000)}
+        low = pitch_clean.lower()
+        words = pitch_clean.split()
+        if any(p in low for p in _DECLINE_PHRASES):
+            status = "declined"
+            sp, raw_cues, line = "cautious", {"cautious": "frown", "numbers": "none", "vision": "none"}, ""
+        elif len(words) >= 6:
+            status = "pitched"
+            sp, raw_cues, line = "numbers", {inv: "none" for inv in INVESTORS}, ""
+        elif req.attempt >= 2:
+            status = "declined"
+            sp, raw_cues, line = "cautious", {"cautious": "frown", "numbers": "tilt", "vision": "none"}, ""
+        else:
+            status = "needs_pitch"
+            bucket = "empty" if not words else "offtopic"
+            sp, raw_cues, line = random.choice(_FAKE_REPROMPTS[bucket])
+        cues, _ = clean_cues(raw_cues, allow_none=True)
+        return {"status": status, "speaker": sp, "cues": cues, "line": line, "ms": int((time.time() - t0) * 1000)}
+
+    last_speaker = req.history[-1].get("speaker_id") if req.history else "numbers"
+    if is_nudge:
+        system = (
+            "Three investors are waiting in a live pitch room. The founder has stayed completely silent since being invited to start.\n"
+            f"Investors:\n{personas_text()}\n"
+            f"Cues: {CUE_MEANINGS}; none = neutral resting face.\n"
+            "Rules:\n"
+            "- Set status = 'needs_pitch'.\n"
+            f"- Pick ONE investor to speak (prefer someone other than '{last_speaker}').\n"
+            "- Write ONE brief, warm spoken check-in (max 18 words, first person, no name prefix, no em-dashes or semicolons) "
+            "letting them know the floor is theirs and to check their own mic if they already began speaking.\n"
+            "- Show a natural cue on 1 or 2 investors (e.g. a gentle 'tilt' or welcoming 'smile').\n"
+            "- NEVER assume who their users are or mention facts about their startup."
+        )
+        user = (
+            f"Attempt: {req.attempt}\n"
+            f"Earlier room exchanges:\n{_format_pitch_history(req.history)}\n"
+            "Situation: 20 seconds of silence after the floor opened."
+        )
+    else:
+        system = (
+            "You run the panel of three investors in a live student startup pitch room. The founder just ended the pitch phase.\n"
+            f"Investors:\n{personas_text()}\n"
+            f"Cues: {CUE_MEANINGS}; none = neutral resting face.\n"
+            "Decide `status` based ONLY on what the founder actually said:\n"
+            "1. 'pitched': The founder actually described a product, service, problem, or startup idea — EVEN IF it is short (1-2 sentences), "
+            "nervous, informal, incomplete, or about a different idea. Be generous toward any genuine attempt to explain an idea, "
+            "but NEVER mark 'pitched' if they only tested/fixed their mic, greeted, apologized, hesitated, or asked if you can hear them.\n"
+            "2. 'needs_pitch': No real pitch was presented yet — e.g. silence, mic check or mic fix ('hello? can you hear me?', 'sorry my mic was muted, can you hear me now?'), "
+            "greeting/small talk only, hesitation ('um wait let me think'), confusion about how the room works, off-topic chatter, speech-to-text noise ('thank you for watching'), "
+            "or ONLY naming the startup without explaining what it does or what problem it solves.\n"
+            "3. 'declined': The founder explicitly said they have no pitch / don't want to pitch / want to skip or stop; "
+            "OR attempt >= 2 and they STILL stayed silent or made no effort to pitch.\n"
+            "Rules for `speaker`, `cues`, and `line`:\n"
+            "- If status == 'pitched': set line to '' and all cues to 'none'.\n"
+            f"- If status == 'needs_pitch': pick ONE investor (prefer someone other than '{last_speaker}') whose personality fits the moment.\n"
+            "  Write ONE natural, in-character spoken reply (max 22 words, first person, no name prefix, no em-dashes or semicolons).\n"
+            "  Tailor the wording directly to what happened: if silence, say nothing came through and invite them to check their mic and pitch; "
+            "  if a mic check, confirm loud and clear and invite the pitch; if name-only, ask what the product actually does; "
+            "  if off-topic or hesitant, gently steer them back to presenting their idea.\n"
+            "  Show a natural cue on 1 or 2 investors (usually 'tilt' on confused/waiting investors; 'nod' or 'smile' if welcoming).\n"
+            "- If status == 'declined': set line to '' and pick fitting closing cues (e.g. a brief 'tilt' or 'frown' on 1-2 investors).\n"
+            "- NEVER assume who their users are or mention facts the founder did not say."
+        )
+        user = (
+            f"Attempt number: {req.attempt} (ended by: {'time limit' if req.reason == 'time' else 'button click'})\n"
+            f"Earlier room exchanges:\n{_format_pitch_history(req.history)}\n"
+            f"What the founder said in this attempt: \"{pitch_clean or '(complete silence — nothing captured)'}\""
+        )
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "status": {"type": "string", "enum": ["pitched", "needs_pitch", "declined"]},
+            "speaker": {"type": "string", "enum": INVESTORS},
+            "cues": cue_schema(True),
+            "line": {"type": "string"},
+        },
+        "required": ["status", "speaker", "cues", "line"],
+        "additionalProperties": False,
+    }
+    try:
+        raw = llm_json(system, user, schema, "pitch_check", model=QA_LLM_MODEL, effort="low")
+    except Exception as e:
+        print("pitch_check error:", e)
+        words = pitch_clean.split()
+        if is_nudge:
+            raw = {"status": "needs_pitch", "speaker": "vision",
+                   "cues": {"cautious": "none", "numbers": "none", "vision": "tilt"},
+                   "line": "Take your time, or check your mic if you already started. Ready when you are."}
+        elif len(words) >= 5:
+            raw = {"status": "pitched", "speaker": "numbers", "cues": {inv: "none" for inv in INVESTORS}, "line": ""}
+        elif req.attempt >= 2:
+            raw = {"status": "declined", "speaker": "cautious",
+                   "cues": {"cautious": "frown", "numbers": "none", "vision": "none"}, "line": ""}
+        else:
+            raw = {"status": "needs_pitch", "speaker": "vision",
+                   "cues": {"cautious": "none", "numbers": "tilt", "vision": "tilt"},
+                   "line": "We didn't catch a pitch yet. Whenever you're ready, tell us about your idea."}
+
+    status = raw.get("status", "needs_pitch")
+    if is_nudge:
+        status = "needs_pitch"
+    elif (not pitch_clean and req.attempt >= 2) or (req.attempt >= 3 and status == "needs_pitch"):
+        status = "declined"
+
+    speaker = raw.get("speaker") if raw.get("speaker") in INVESTORS else "vision"
+    cues, _ = clean_cues(raw.get("cues"), allow_none=True)
+    line = "" if status in ("pitched", "declined") else (raw.get("line") or "").strip()
+    if status == "needs_pitch" and not line:
+        line = "We haven't heard your pitch yet — go ahead and tell us about your idea whenever you're ready."
+    return {"status": status, "speaker": speaker, "cues": cues, "line": line, "ms": int((time.time() - t0) * 1000)}
 
 
 # --------------------------------------------------------------------------- Q&A
@@ -241,40 +418,31 @@ def question(req: QuestionReq):
     if FAKE:
         return {"question": FAKE_QUESTIONS[req.investor]}
     pitch_clean = req.pitch.strip()
-    has_pitch = len(pitch_clean.split()) >= 5
+    if not pitch_clean:
+        raise HTTPException(400, "cannot generate a Q&A question without a pitch")
     name = PERSONAS[req.investor].split(",")[0]
-    if has_pitch:
-        system = (
-            f"You are {PERSONAS[req.investor]}\n"
-            f"Your angle for this turn: {ROLE_FOCUS[req.investor]}\n"
-            "Rules:\n"
-            "- Ask ONE short spoken question (max 18 words, ONE question mark; do NOT join two questions with 'and').\n"
-            "- Stay strictly inside YOUR angle (do not ask another investor's topic).\n"
-            "- Build on what the founder actually said in the pitch and earlier Q&A. NEVER repeat a question already asked.\n"
-            "- NEVER invent facts or cities from outside the conversation. Speak directly to the founder, no preamble."
-        )
-        msgs = [{"role": "user", "content": f"Founder's pitch: {pitch_clean}"}]
-        for h in req.history:
-            msgs.append({"role": "assistant", "content": f"{h.get('investor', '')}: {h.get('question', '')}"})
-            msgs.append({"role": "user", "content": h.get("answer", "")})
-        if req.asked:
-            msgs.append({"role": "user", "content": f"(Already asked — do NOT repeat: {req.asked}. Now it is {name}'s turn to ask ONE short question from their own angle.)"})
-        else:
-            msgs.append({"role": "user", "content": f"(Now it is {name}'s turn to ask ONE short question from their own angle.)"})
-        r = llm_json(system, None, {"type": "object", "properties": {"question": {"type": "string"}},
-                                    "required": ["question"], "additionalProperties": False},
-                     "question", model=QA_LLM_MODEL, effort="low", messages=msgs)
+    system = (
+        f"You are {PERSONAS[req.investor]}\n"
+        f"Your angle for this turn: {ROLE_FOCUS[req.investor]}\n"
+        "Rules:\n"
+        "- The founder is a university student pitching a simple fictional startup in a 2-minute demo, NOT a finance expert.\n"
+        "- Ask ONE short, easy-to-understand spoken question (max 15 words, ONE question mark; do NOT join two questions with 'and').\n"
+        "- Use plain, everyday English. NEVER use finance/VC jargon or acronyms (no CAC, LTV, payback period, unit economics, burn rate, churn, TAM, ARR, ROI, or break-even).\n"
+        "- Stay strictly inside YOUR angle (do not ask another investor's topic).\n"
+        "- Build on what the founder actually said in the pitch and earlier Q&A. NEVER repeat a question already asked.\n"
+        "- NEVER invent facts or cities from outside the conversation. Speak directly to the founder, no preamble."
+    )
+    msgs = [{"role": "user", "content": f"Founder's pitch: {pitch_clean}"}]
+    for h in req.history:
+        msgs.append({"role": "assistant", "content": f"{h.get('investor', '')}: {h.get('question', '')}"})
+        msgs.append({"role": "user", "content": h.get("answer", "")})
+    if req.asked:
+        msgs.append({"role": "user", "content": f"(Already asked — do NOT repeat: {req.asked}. Now it is {name}'s turn to ask ONE short question from their own angle.)"})
     else:
-        system = (
-            f"You are {PERSONAS[req.investor]} The founder moved to Q&A without delivering a pitch yet.\n"
-            f"Your angle: {ROLE_FOCUS[req.investor]}\n"
-            "Ask ONE short, polite question (max 18 words) inviting them to briefly explain the part of their idea you care about most. "
-            "Do NOT pretend they already pitched or mention any specific startup facts. Speak naturally, no preamble."
-        )
-        user = f"Earlier Q&A:\n{format_history(req.history)}\nQuestions already asked: {req.asked}"
-        r = llm_json(system, user, {"type": "object", "properties": {"question": {"type": "string"}},
-                                    "required": ["question"], "additionalProperties": False},
-                     "question", model=QA_LLM_MODEL, effort="low")
+        msgs.append({"role": "user", "content": f"(Now it is {name}'s turn to ask ONE short question from their own angle.)"})
+    r = llm_json(system, None, {"type": "object", "properties": {"question": {"type": "string"}},
+                                "required": ["question"], "additionalProperties": False},
+                 "question", model=QA_LLM_MODEL, effort="low", messages=msgs)
     return {"question": r["question"]}
 
 
@@ -305,7 +473,7 @@ def answer(req: AnswerReq):
             "If it is a real spoken answer (even brief, uncertain, or weak), set understood = true.\n"
             "2. A cue for EACH investor showing how they react to the answer, judged strictly from what the founder actually said and that investor's interests.\n"
             f"3. A short spoken reply (max 16 words) from {req.investor}, the investor who asked. "
-            "Write natural spoken English in first person (no name prefix). "
+            "Write plain, natural spoken English in first person (no name prefix, no finance/VC jargon like CAC, LTV, or ROI). "
             "Give a real in-character reaction (e.g., whether that reassures you or still leaves a concern) — do NOT just echo or paraphrase the founder's sentence back to them. Do not ask another question."
         )
         user = (
@@ -339,29 +507,51 @@ class VerdictReq(BaseModel):
     transcript: str
     cue_counts: dict
     startup: str = ""
+    no_pitch: bool = False
 
 
 @app.post("/api/verdicts")
 def verdicts(req: VerdictReq):
     if FAKE:
+        if req.no_pitch:
+            return {inv: {"decision": "out", "line": FAKE_NO_PITCH_VERDICTS[inv]} for inv in INVESTORS}
         picks = {inv: random.choice(["in", "out"]) for inv in INVESTORS}
         return {inv: {"decision": d, "line": FAKE_VERDICTS[inv][d]} for inv, d in picks.items()}
-    system = (
-        "Three investors give their final spoken verdict on a student startup pitch.\n"
-        f"Investors:\n{personas_text()}\n"
-        "Each speaks ONE natural sentence (10 to 22 words) in first person: state one concrete reason from the pitch or Q&A, then end with \"I'm in.\" or \"I'm out.\" (say it once, only at the end).\n"
-        "Rules:\n"
-        "- Speak naturally as the investor (NO name prefix like 'Hale:', NO note-taking fragments, NEVER mention 'smiles', 'frowns', 'cues', or 'faces').\n"
-        "- Base your verdict STRICTLY on what the founder actually said in the transcript.\n"
-        "- Match the decision to the sentiment of the cues shown (mostly smiles -> 'in'; mostly frowns/tilts or almost nothing pitched -> 'out')."
-    )
-    user = f"Transcript:\n{req.transcript or '(almost nothing was said)'}\nCues shown per investor: {json.dumps(req.cue_counts)}"
+    if req.no_pitch:
+        system = (
+            "Three investors are closing a pitch session where the founder did NOT present a pitch, so Q&A was skipped.\n"
+            f"Investors:\n{personas_text()}\n"
+            "Each investor MUST set decision to 'out' and speak ONE short, natural sentence (10 to 18 words) in first person, ending with \"I'm out.\"\n"
+            "Rules:\n"
+            "- 'cautious' (Mr. Hale) speaks first: clearly note that nothing was pitched so you're skipping questions and passing.\n"
+            "- 'numbers' (Ms. Okafor) and 'vision' (Sam) each respond in their own distinct voice without repeating Hale verbatim.\n"
+            "- Use plain, warm, natural spoken English (no em-dashes, no semicolons, no robotic phrasing).\n"
+            "- React to what actually happened in the transcript (silence, mic trouble, off-topic chat, or choosing not to pitch).\n"
+            "- Do NOT claim anything about the market, product, or users — you have heard no pitch at all.\n"
+            "- NO name prefix like 'Hale:', NEVER mention 'cues' or 'faces', and NEVER invent or mention facts from any startup card."
+        )
+        user = f"Room transcript:\n{req.transcript or '(complete silence — nothing was presented)'}"
+    else:
+        system = (
+            "Three investors give their final spoken verdict on a student startup pitch.\n"
+            f"Investors:\n{personas_text()}\n"
+            "Each speaks ONE natural sentence (10 to 22 words) in first person: state one concrete reason from the pitch or Q&A, then end with \"I'm in.\" or \"I'm out.\" (say it once, only at the end).\n"
+            "Rules:\n"
+            "- Speak naturally in plain everyday English as the investor (NO name prefix like 'Hale:', NO finance/VC acronyms like CAC or LTV, NEVER mention 'smiles', 'frowns', 'cues', or 'faces').\n"
+            "- Base your verdict STRICTLY on what the founder actually said in the transcript.\n"
+            "- Match the decision to the sentiment of the cues shown (mostly smiles -> 'in'; mostly frowns/tilts or almost nothing pitched -> 'out')."
+        )
+        user = f"Transcript:\n{req.transcript or '(almost nothing was said)'}\nCues shown per investor: {json.dumps(req.cue_counts)}"
     one = {"type": "object", "properties": {"decision": {"type": "string", "enum": ["in", "out"]},
                                             "line": {"type": "string"}},
            "required": ["decision", "line"], "additionalProperties": False}
     schema = {"type": "object", "properties": {inv: one for inv in INVESTORS}, "required": INVESTORS,
               "additionalProperties": False}
-    return llm_json(system, user, schema, "verdicts", model=QA_LLM_MODEL, effort="low")
+    res = llm_json(system, user, schema, "verdicts", model=QA_LLM_MODEL, effort="low")
+    if req.no_pitch:
+        for inv in INVESTORS:
+            res[inv]["decision"] = "out"
+    return res
 
 
 # --------------------------------------------------------------------------- speech out

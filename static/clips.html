@@ -11,95 +11,165 @@
 <main>
   <header id="topbar"></header>
 
-  <section id="setup" class="panel-box" style="max-width:720px;margin-top:20px">
-    <h1 style="font-size:40px;margin-bottom:12px">Cue check</h1>
-    <p class="muted">You will see 8 short clips. In each one, a founder says one line of a pitch and one investor reacts.
-      After each clip, tell us what you think the investor was thinking. There are no right or wrong answers.</p>
-    <div class="row" style="margin-top:18px">
-      <label class="field">Participant number <input id="pid" value="C01" autocomplete="off" style="width:120px;font-weight:700"></label>
-      <span class="spacer"></span>
-      <button class="primary big" id="start">Start the clips</button>
+  <section id="setup" class="panel-box narrow" style="margin-top:10px">
+    <h1 style="font-size:36px;margin-bottom:10px">Cue check</h1>
+    <p class="muted">You will watch 8 short clips (about 90 seconds). A founder says one line and one investor reacts. Tap what you think the investor was thinking — there are no right or wrong answers.</p>
+    <div class="row" style="margin-top:20px">
+      <label class="field" id="pid-field">Participant ID <input id="pid" value="C01" autocomplete="off" style="width:120px;font-weight:750"></label>
+      <span class="spacer" id="setup-spacer"></span>
+      <button class="primary big" id="start">Start clip 1 of 8</button>
     </div>
   </section>
 
   <section id="run" class="hidden">
-    <div class="roombar"><span class="timer" id="count"></span><span class="status" id="hint">Watch the investor.</span>
-      <span class="spacer"></span><button id="replay" class="ghost">Play the clip again</button></div>
+    <div class="prog-head">
+      <span class="prog-count" id="count">Clip 1 of 8</span>
+      <div class="row" style="gap:8px">
+        <span class="faint" id="hint">Watch the investor.</span>
+        <button type="button" id="back" class="ghost sm hidden">Previous</button>
+        <button type="button" id="replay" class="ghost sm">Play again</button>
+      </div>
+    </div>
+    <div class="prog-track"><div class="prog-fill" id="prog" style="width:12%"></div></div>
     <div class="run-grid">
-      <div><div class="stage" id="stage"></div>
-        <div class="desk"><div class="caption" id="caption"></div></div></div>
-      <div class="panel-box answer-box hidden" id="answer"></div>
+      <div>
+        <div class="stage" id="stage"></div>
+        <div class="desk"><div class="caption" id="caption"></div></div>
+      </div>
+      <div class="panel-box answer-box" id="answer"></div>
     </div>
   </section>
 
-  <section id="done" class="panel-box hidden" style="max-width:720px;margin-top:20px">
-    <h1 style="font-size:40px;margin-bottom:12px">Thank you!</h1>
-    <p class="muted">The answers are saved. The results page shows them for everyone, with the scoring done.</p>
-    <div class="row"><a class="btn primary" id="back" href="test.html">Back to the test runner</a>
-      <button id="csv">Download these answers (CSV)</button></div>
+  <section id="done" class="panel-box narrow hidden" style="margin-top:10px">
+    <div class="done-check" aria-hidden="true">✓</div>
+    <h1 style="font-size:34px;margin-bottom:10px">All done, thank you!</h1>
+    <p class="muted" id="done-note">Your answers are saved.</p>
+    <div class="row" id="done-actions" style="margin-top:16px">
+      <a class="btn primary" id="done-back" href="test.html">Back to study hub</a>
+      <button type="button" id="csv" class="ghost">Download CSV</button>
+    </div>
+    <div class="quiet-return hidden" id="done-quiet">
+      <span class="faint">You can hand the laptop back to the researcher.</span>
+      <a id="done-quiet-link" href="test.html">Researcher: study hub</a>
+    </div>
   </section>
 </main>
 <script type="module">
 import { Panel, INVESTOR_INFO } from './investors.js';
 import { CLIPS } from './content.js';
-import { say, makeLogger, downloadCSV, sleep, shuffle, showCaption, renderTopbar, params, answerCard, autoCode } from './common.js';
+import { say, fetchSpeech, makeLogger, downloadCSV, sleep, shuffle, showCaption, renderTopbar, params, answerCard, showWatchingCard, autoCode } from './common.js';
 
 renderTopbar('test.html');
 const $ = id => document.getElementById(id);
 const fromTest = params().get('from') === 'test';
-const openFirst = params().get('open') !== '0';
 if (params().get('p')) $('pid').value = params().get('p');
-let panel, order, i = 0, log, pid, rows = [];
+if (fromTest && params().get('p')) {
+  $('pid-field').classList.add('hidden');
+  $('setup-spacer').classList.add('hidden');
+  $('start').classList.add('full');
+}
+
+let panel, order, log, pid, rows = [];
+const audioCache = new Map();
+
+function prefetchClip(c) {
+  if (!c) return null;
+  if (!audioCache.has(c.id)) audioCache.set(c.id, fetchSpeech('narrator', c.line));
+  return audioCache.get(c.id);
+}
 
 $('start').onclick = async () => {
   pid = $('pid').value.trim() || 'C00';
   log = makeLogger(pid);
   order = shuffle(CLIPS, pid);
-  $('setup').classList.add('hidden'); $('run').classList.remove('hidden');
+  rows = new Array(order.length).fill(null);
+  $('setup').classList.add('hidden');
+  $('run').classList.remove('hidden');
   panel = new Panel($('stage'));
   panel.ensureAudio();
-  log('phase1_start', { order: order.map(c => c.id), open_first: openFirst });
-  show();
+  prefetchClip(order[0]);
+  log('phase1_start', { order: order.map(c => c.id) });
+  runLoop();
 };
 
 async function play(c) {
   $('replay').disabled = true;
+  $('back').disabled = true;
   panel.reset();
   showCaption($('caption'), 'narrator', '');
   $('hint').textContent = `Watch ${INVESTOR_INFO[c.investor].name}.`;
   panel.svg.querySelectorAll('.plate').forEach(p => p.classList.toggle('target', p.dataset.id === c.investor));
-  await sleep(600);
-  await say(panel, 'narrator', c.line, $('caption'));
-  await sleep(500);                 // short gap, then the reaction
+  const prepared = prefetchClip(c);
+  await sleep(450);
+  await say(panel, 'narrator', c.line, $('caption'), prepared);
+  await sleep(400);
   await panel.cue(c.investor, c.cue);
-  await sleep(300);
+  await sleep(220);
   $('replay').disabled = false;
+  $('back').disabled = false;
 }
 
-async function show() {
-  const c = order[i];
-  $('count').textContent = `Clip ${i + 1} of ${order.length}`;
-  $('answer').classList.add('hidden');
-  await play(c);
-  $('answer').classList.remove('hidden');
-  $('answer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  const who = INVESTOR_INFO[c.investor].name;
-  const a = await answerCard($('answer'), { who, seed: pid + c.id, openFirst });
-  const row = { participant: pid, position: i + 1, clip: c.id, investor: c.investor, cue_intended: c.cue, line: c.line,
-    choice: a.choice, choice_text: a.choice_text, own_words: a.own_words, code_auto: autoCode(c.cue, a.choice),
-    code_A: '', code_B: '', code_final: '' };
-  rows.push(row);
-  log('phase1_answer', row);
-  i++;
-  if (i < order.length) show();
-  else {
-    await log('phase1_end');
-    if (fromTest) { location.href = `test.html?p=${encodeURIComponent(pid)}`; return; }
-    $('run').classList.add('hidden'); $('done').classList.remove('hidden');
+async function runLoop() {
+  let i = 0;
+  while (i < order.length) {
+    const c = order[i];
+    if (order[i + 1]) prefetchClip(order[i + 1]);
+    $('count').textContent = `Clip ${i + 1} of ${order.length}`;
+    $('prog').style.width = `${Math.round(((i + 1) / order.length) * 100)}%`;
+    $('back').classList.toggle('hidden', i === 0);
+    showWatchingCard($('answer'), INVESTOR_INFO[c.investor].name);
+    $('replay').onclick = () => play(c);
+    await play(c);
+
+    const stepResult = await new Promise(resolve => {
+      $('back').onclick = () => resolve({ back: true });
+      answerCard($('answer'), {
+        who: INVESTOR_INFO[c.investor].name,
+        seed: pid,
+        allowVoice: true,
+      }).then(a => resolve({ back: false, answer: a }));
+    });
+
+    if (stepResult.back) {
+      i = Math.max(0, i - 1);
+      continue;
+    }
+    const a = stepResult.answer;
+    rows[i] = {
+      participant: pid,
+      position: i + 1,
+      clip: c.id,
+      investor: c.investor,
+      cue_intended: c.cue,
+      line: c.line,
+      choice: a.choice,
+      choice_text: a.choice_text,
+      own_words: a.own_words,
+      code_auto: autoCode(c.cue, a.choice),
+      code_A: '',
+      code_B: '',
+      code_final: '',
+    };
+    i++;
+  }
+
+  for (const row of rows) {
+    if (row) await log('phase1_answer', row);
+  }
+  await log('phase1_end');
+  $('run').classList.add('hidden');
+  $('done').classList.remove('hidden');
+  $('done-note').textContent = `Saved all ${rows.length} clips for ${pid}.`;
+  const hubHref = `test.html?p=${encodeURIComponent(pid)}`;
+  $('done-back').href = hubHref;
+  $('done-quiet-link').href = hubHref;
+  if (fromTest) {
+    $('done-actions').classList.add('hidden');
+    $('done-quiet').classList.remove('hidden');
   }
 }
-$('replay').onclick = () => play(order[i]);
-$('csv').onclick = () => downloadCSV(`cuecheck_${pid}.csv`, rows);
+
+$('csv').onclick = () => downloadCSV(`cuecheck_${pid}.csv`, rows.filter(Boolean));
 </script>
 </body>
 </html>

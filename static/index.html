@@ -9,7 +9,7 @@
 </head>
 <body class="studio-page">
 <div class="studio-shell">
-  <!-- LEFT: TV-PANEL STUDIO STAGE -->
+  <!-- LEFT: DEEP SLATE INVESTOR STAGE -->
   <section class="studio-stage dim" id="studio-stage">
     <div class="studio-top">
       <header id="topbar"></header>
@@ -20,34 +20,44 @@
     <div class="stage-wrap" id="stage"></div>
   </section>
 
-  <!-- RIGHT: CONTINUOUS CONVERSATION & CONTROL COLUMN -->
+  <!-- RIGHT: DAYLIGHT EDITORIAL CONTINUOUS COLUMN -->
   <aside class="studio-col">
-    <!-- 1. CHECK-IN GATE -->
+    <!-- 1. CHECK-IN / WELCOME -->
     <section id="v-checkin" class="col-view">
       <div class="col-body">
-        <h1 class="col-title">Session check-in</h1>
-        <p class="col-sub">Confirm these before starting.</p>
+        <h1 class="col-title" id="checkin-title">Session check-in</h1>
+        <p class="col-sub" id="checkin-sub">Confirm these before starting.</p>
 
-        <div class="id-card">
-          <label for="pid">Participant ID</label>
-          <input id="pid" value="P01" autocomplete="off" maxlength="12">
+        <div id="checkin-admin">
+          <div class="id-card">
+            <label for="pid">Participant ID</label>
+            <input id="pid" value="P01" autocomplete="off" maxlength="12">
+          </div>
+
+          <div class="gate-list">
+            <button type="button" class="gate-card" id="gate-consent" aria-pressed="false">
+              <span class="gate-check" aria-hidden="true">✓</span>
+              <span class="gate-copy">
+                <b>Consent form signed</b>
+                <span>Signed before starting the session.</span>
+              </span>
+            </button>
+            <button type="button" class="gate-card" id="gate-headset" aria-pressed="false">
+              <span class="gate-check" aria-hidden="true">✓</span>
+              <span class="gate-copy">
+                <b>Headset on and mic ready</b>
+                <span>Headset worn and microphone connected.</span>
+              </span>
+            </button>
+          </div>
         </div>
 
-        <div class="gate-list">
-          <button type="button" class="gate-card" id="gate-consent" aria-pressed="false">
-            <span class="gate-check" aria-hidden="true">✓</span>
-            <span class="gate-copy">
-              <b>Consent form signed</b>
-              <span>Signed before starting the session.</span>
-            </span>
-          </button>
-          <button type="button" class="gate-card" id="gate-headset" aria-pressed="false">
-            <span class="gate-check" aria-hidden="true">✓</span>
-            <span class="gate-copy">
-              <b>Headset on and mic ready</b>
-              <span>Headset worn and microphone connected.</span>
-            </span>
-          </button>
+        <div id="checkin-welcome" class="hidden">
+          <div class="chat-feed">
+            <div class="chat-msg" style="--c:#315c9a"><b>Mr. Hale</b>Welcome in. I focus on risks, competition, and the team.</div>
+            <div class="chat-msg" style="--c:#1f7a65"><b>Ms. Okafor</b>I look at the numbers and growth. Take a moment to pick a startup card next.</div>
+            <div class="chat-msg" style="--c:#6949a8"><b>Sam</b>I care about who needs this and how big it can grow. Ready when you are.</div>
+          </div>
         </div>
 
         <p class="notice hidden" id="browser-warn">Open this page in Chrome or Edge for reliable audio recording.</p>
@@ -58,57 +68,39 @@
       </div>
     </section>
 
-    <!-- 2. CHOOSE STARTUP -->
-    <section id="v-choose" class="col-view hidden">
-      <div class="col-body">
-        <div class="chat-feed">
-          <div class="chat-msg" style="--c:#7d9fd6"><b>Mr. Hale</b>Welcome in. I focus on risks, competition, and the team.</div>
-          <div class="chat-msg" style="--c:#5cc7ae"><b>Ms. Okafor</b>I look at the numbers and growth. Which startup are you pitching today?</div>
-        </div>
-
-        <div class="startup-chips" id="cards" role="group" aria-label="Choose a startup"></div>
-
-        <div id="chosen-wrap" class="hidden">
-          <div class="chat-msg" style="--c:#a996ea;margin-bottom:10px"><b>Sam</b>Take a look at the facts. You can invent extra details too.</div>
-          <div class="paper-card" id="chosen-card"></div>
-        </div>
-      </div>
-      <div class="col-foot">
-        <button class="primary big full" id="btn-prepare" disabled>Choose a startup to continue</button>
-      </div>
-    </section>
-
-    <!-- 3. PREPARE -->
+    <!-- 2. PICK STARTUP & PREPARE (MERGED) -->
     <section id="v-prepare" class="col-view hidden">
       <div class="col-body">
         <div class="prep-head">
           <span class="prep-clock" id="prep-timer">3:00</span>
           <div>
-            <b>Prepare your pitch</b>
-            <span class="col-sub" style="margin:0;display:block">About two minutes. Start when ready.</span>
+            <b>Pick a startup &amp; prepare</b>
+            <span class="col-sub" style="margin:0;display:block">Switch cards anytime. You can invent extra details too.</span>
           </div>
         </div>
 
+        <div class="startup-chips" id="cards" role="group" aria-label="Choose a startup"></div>
+
         <div class="paper-card" id="prep-card"></div>
 
-        <ol class="mini-steps">
-          <li><b>Pitch for about two minutes.</b> The mic stays open and the investors react as you talk.</li>
-          <li><b>Answer three questions.</b> Hold <kbd>Space</kbd> or the mic button while you speak.</li>
-          <li><b>Hear the verdicts.</b> Each investor tells you if they are in or out.</li>
-        </ol>
-
-        <div class="miccheck">
+        <div class="miccheck" style="margin-top:14px">
           <span>Mic check</span>
           <span class="meter"><i id="prep-meter"></i></span>
           <span id="mic-hint">Say something to test it.</span>
         </div>
+
+        <ol class="mini-steps">
+          <li><b>Pitch (~2 min):</b> Your startup facts stay right here while the investors react live.</li>
+          <li><b>3 questions:</b> Hold <kbd>Space</kbd> or the mic button while you answer.</li>
+          <li><b>Verdicts &amp; quick wrap-up:</b> Tap through 5 short moments and quick ratings.</li>
+        </ol>
       </div>
       <div class="col-foot">
-        <button class="primary big full" id="btn-pitch">Start the pitch</button>
+        <button class="primary big full" id="btn-pitch">Start pitch</button>
       </div>
     </section>
 
-    <!-- 4. LIVE PITCH / Q&A / VERDICTS -->
+    <!-- 3. LIVE PITCH / Q&A / VERDICTS -->
     <section id="v-live" class="col-view hidden">
       <div class="live-head">
         <ol class="stepper" id="stepper">
@@ -120,6 +112,22 @@
       </div>
 
       <div class="col-body live-feed" id="live-feed">
+        <p class="notice error hidden" id="live-error" style="margin:0 0 10px"></p>
+        <div id="live-pitch-facts" class="hidden">
+          <p class="faint" style="margin:0 0 10px">Keep your eyes on the investors — your facts stay pinned here.</p>
+          <div class="paper-card" id="live-pitch-card"></div>
+        </div>
+
+        <details class="fact-drawer hidden" id="live-qa-facts">
+          <summary id="qa-facts-summary">Startup facts</summary>
+          <div class="paper-card" id="live-qa-card"></div>
+        </details>
+
+        <div class="qa-pin hidden" id="qa-pin">
+          <div class="qa-pin-who" id="qa-pin-who"></div>
+          <div class="qa-pin-q" id="qa-pin-q"></div>
+        </div>
+
         <ol class="transcript-list" id="transcript"></ol>
       </div>
 
@@ -130,13 +138,20 @@
             <span class="meter" id="room-meter" title="Microphone level"><i></i></span>
           </div>
           <button class="primary big full" id="btn-endpitch">I'm done with my pitch</button>
+          <button type="button" class="ghost full hidden" id="btn-skip-pitch">End without pitching</button>
         </div>
 
         <div id="ptt" class="ptt hidden">
           <button class="ptt-btn" id="btn-ptt" aria-label="Hold to talk">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
           </button>
-          <div class="ptt-text" id="ptt-text"><b>Hold <kbd>Space</kbd> while you answer,</b><br>or press and hold the button.</div>
+          <div class="ptt-body">
+            <div class="ptt-text" id="ptt-text"><b>Hold <kbd>Space</kbd> while you answer,</b><br>or press and hold the button.</div>
+            <div class="ptt-meter-row">
+              <span class="meter" title="Microphone level"><i id="ptt-meter"></i></span>
+              <span class="faint" id="ptt-meter-label">Ready</span>
+            </div>
+          </div>
         </div>
 
         <div id="typed" class="typed hidden">
@@ -146,15 +161,67 @@
       </div>
     </section>
 
-    <!-- 5. FINAL VERDICTS -->
+    <!-- 4. FINAL VERDICTS -->
     <section id="v-end" class="col-view hidden">
       <div class="col-body">
-        <h2 class="col-title" style="font-size:28px">Final verdicts</h2>
-        <p class="col-sub">Here is what the three investors decided.</p>
+        <h2 class="col-title" id="end-title">Final verdicts</h2>
+        <p class="col-sub" id="end-sub">Here is what the three investors decided.</p>
         <div class="verdicts-stack" id="verdict-cards"></div>
       </div>
+      <div class="col-foot end-actions">
+        <button type="button" class="primary big full hidden" id="btn-retry-pitch">Try pitching again</button>
+        <button type="button" class="primary big full" id="btn-start-feedback">Quick feedback (about 2 min)</button>
+        <a class="btn ghost full hidden" id="next-link" href="test.html">Back to study hub</a>
+      </div>
+    </section>
+
+    <!-- 5. INLINE REPLAY (5 MOMENTS ON THE SAME STAGE) -->
+    <section id="v-replay" class="col-view hidden">
+      <div class="col-body">
+        <div class="prog-head">
+          <span class="prog-count" id="replay-count">Moment 1 of 5</span>
+          <button type="button" class="ghost sm" id="btn-replay-again">Show again</button>
+        </div>
+        <div class="prog-track"><div class="prog-fill" id="replay-prog" style="width:20%"></div></div>
+
+        <div class="moment-quote">
+          <div class="mq-label" id="replay-phase">You said during your pitch</div>
+          <div class="mq-text" id="replay-line"></div>
+        </div>
+
+        <div id="replay-answer" class="replay-answer-wrap"></div>
+      </div>
       <div class="col-foot">
-        <a class="btn primary big full" id="next-link" href="replay.html">Continue to the replay</a>
+        <div class="row" style="justify-content:space-between">
+          <button type="button" class="ghost sm hidden" id="btn-replay-back">Previous moment</button>
+          <span class="faint" id="replay-hint">One tap to answer. No right or wrong choices.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. INLINE QUICK WRAP-UP (4-CARD QUESTIONNAIRE) -->
+    <section id="v-wrapup" class="col-view hidden">
+      <div class="col-body" id="wrapup-body"></div>
+      <div class="col-foot" id="wrapup-foot"></div>
+    </section>
+
+    <!-- 7. SESSION COMPLETE -->
+    <section id="v-done" class="col-view hidden">
+      <div class="col-body">
+        <div class="done-check" aria-hidden="true">✓</div>
+        <h2 class="col-title">All done, thank you!</h2>
+        <p class="col-sub" id="done-note">Your session and feedback have been saved.</p>
+        <div class="panel-box" style="margin-top:8px">
+          <p class="muted" style="margin:0;font-size:15px">You can take off the headset now and hand the laptop back. The researcher may ask one or two quick follow-up questions out loud.</p>
+        </div>
+      </div>
+      <div class="col-foot end-actions" id="done-foot-actions">
+        <a class="btn primary big full" id="btn-done-hub" href="test.html">Back to study hub</a>
+        <a class="btn ghost full" id="btn-done-again" href="index.html">Start a fresh session</a>
+        <div class="quiet-return hidden" id="done-quiet">
+          <span class="faint">Session saved.</span>
+          <a id="btn-done-quiet" href="test.html">Researcher: study hub</a>
+        </div>
       </div>
     </section>
   </aside>

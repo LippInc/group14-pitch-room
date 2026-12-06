@@ -23,9 +23,9 @@
 export const INVESTOR_IDS = ['cautious', 'numbers', 'vision'];
 
 export const INVESTOR_INFO = {
-  cautious: { name: 'Mr. Hale', role: 'Cautious investor', color: '#7d9fd6' },
-  numbers: { name: 'Ms. Okafor', role: 'Numbers investor', color: '#5cc7ae' },
-  vision: { name: 'Sam', role: 'Vision investor', color: '#a996ea' },
+  cautious: { name: 'Mr. Hale', role: 'Cautious investor', color: '#315c9a' },
+  numbers: { name: 'Ms. Okafor', role: 'Numbers investor', color: '#1f7a65' },
+  vision: { name: 'Sam', role: 'Vision investor', color: '#6949a8' },
 };
 
 // ---------------------------------------------------------------- the cues
@@ -330,45 +330,45 @@ function buildInvestor(svg, id, defs) {
   return { id, L, root, body, head, hairBack, hairFront, ears, feat, eyes, brows, cheeks, mouthClipPath, mouthInner, teeth, tongue, lips };
 }
 
-// ---------------------------------------------------------------- the room (Variant B plum TV-panel studio set)
+// ---------------------------------------------------------------- the room (Daylight Editorial deep slate studio stage)
 function drawBackdrop(svg, defs) {
   const sky = el('linearGradient', { id: 'pr-sky', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-  el('stop', { offset: 0, 'stop-color': '#321847' }, sky);
-  el('stop', { offset: 1, 'stop-color': '#211031' }, sky);
+  el('stop', { offset: 0, 'stop-color': '#203152' }, sky);
+  el('stop', { offset: 1, 'stop-color': '#142038' }, sky);
   el('rect', { x: 0, y: 0, width: VB_W, height: VB_H, fill: 'url(#pr-sky)' }, svg);
 
-  // subtle vertical arched studio panels behind the investors
+  // subtle architectural wall panels behind the investors
   const archGrad = el('linearGradient', { id: 'pr-arch', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-  el('stop', { offset: 0, 'stop-color': '#492566', 'stop-opacity': 0.55 }, archGrad);
-  el('stop', { offset: 1, 'stop-color': '#241136', 'stop-opacity': 0.05 }, archGrad);
+  el('stop', { offset: 0, 'stop-color': '#2e446e', 'stop-opacity': 0.5 }, archGrad);
+  el('stop', { offset: 1, 'stop-color': '#16233d', 'stop-opacity': 0.06 }, archGrad);
   for (let i = 0; i < 7; i++) {
     const x = 18 + i * 168;
     el('rect', { x, y: 26, width: 146, height: DESK_Y - 12, rx: 73, fill: 'url(#pr-arch)' }, svg);
   }
 
-  // warm studio spotlights behind each investor
+  // soft warm key lights behind each investor so expressions read clearly
   const pool = el('radialGradient', { id: 'pr-pool', cx: 0.5, cy: 0.5, r: 0.5 }, defs);
-  el('stop', { offset: 0, 'stop-color': '#ffd8b0', 'stop-opacity': 0.34 }, pool);
-  el('stop', { offset: 0.58, 'stop-color': '#c788a8', 'stop-opacity': 0.16 }, pool);
-  el('stop', { offset: 1, 'stop-color': '#321847', 'stop-opacity': 0 }, pool);
+  el('stop', { offset: 0, 'stop-color': '#fff1d9', 'stop-opacity': 0.24 }, pool);
+  el('stop', { offset: 0.58, 'stop-color': '#8aa6cf', 'stop-opacity': 0.12 }, pool);
+  el('stop', { offset: 1, 'stop-color': '#1a2845', 'stop-opacity': 0 }, pool);
   for (const id of INVESTOR_IDS) el('ellipse', { cx: LOOKS[id].x, cy: 300, rx: 240, ry: 235, fill: 'url(#pr-pool)' }, svg);
 }
 
 function drawDesk(svg) {
-  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 22, fill: '#e6a938' }, svg);
-  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 4, fill: '#f5c763' }, svg);
+  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 22, fill: '#b37d4a' }, svg);
+  el('rect', { x: 0, y: DESK_Y, width: VB_W, height: 4, fill: '#cf9b66' }, svg);
   const props = el('g', {}, svg);
   for (const id of INVESTOR_IDS) {
     const g = el('g', { transform: `translate(${LOOKS[id].x} 0)` }, props);
     drawProp(g, LOOKS[id]);
   }
-  el('rect', { x: 0, y: DESK_Y + 22, width: VB_W, height: VB_H - DESK_Y - 22, fill: '#6b2b3a' }, svg);
+  el('rect', { x: 0, y: DESK_Y + 22, width: VB_W, height: VB_H - DESK_Y - 22, fill: '#5b3b24' }, svg);
   el('rect', { x: 0, y: DESK_Y + 22, width: VB_W, height: 7, fill: '#00000033' }, svg);
   const plates = el('g', {}, svg);
   for (const id of INVESTOR_IDS) {
     const x = LOOKS[id].x;
     el('rect', { x: x - 104, y: 528, width: 208, height: 50, rx: 10, fill: '#00000038' }, plates);
-    el('rect', { x: x - 106, y: 524, width: 212, height: 50, rx: 10, fill: '#fbf4e4', class: 'plate', 'data-id': id }, plates);
+    el('rect', { x: x - 106, y: 524, width: 212, height: 50, rx: 10, fill: '#fbf8f2', class: 'plate', 'data-id': id }, plates);
     const t = el('text', { x, y: 547, 'text-anchor': 'middle', class: 'plate-name' }, plates);
     t.textContent = INVESTOR_INFO[id].name;
     const ro = el('text', { x, y: 565, 'text-anchor': 'middle', class: 'plate-role' }, plates);

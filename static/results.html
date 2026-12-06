@@ -10,41 +10,54 @@
 <body>
 <main>
   <header id="topbar"></header>
-  <h1 style="margin:18px 0 8px">Results</h1>
-  <p class="muted" style="max-width:66ch">Everything below is computed from the logs in <code>logs/</code>, for every participant so far.
-    Reload the page after a session to update it.</p>
+  <h1 style="margin:6px 0 8px">Results</h1>
+  <p class="muted" style="max-width:64ch">Computed live from every participant log in <code>logs/</code>. Reload after a session to refresh.</p>
   <div class="stats" id="stats"></div>
 
-  <section style="margin-bottom:34px">
-    <div class="section-head"><h2>How the faces were read</h2>
-      <div class="seg" role="group" aria-label="Source"><button data-src="all" aria-pressed="true">All answers</button>
-        <button data-src="phase1" aria-pressed="false">Cue check</button><button data-src="replay" aria-pressed="false">Replay</button></div></div>
-    <p class="faint">Rows are the face that was shown, columns what people picked. Green is the intended meaning, red another
-      meaning, yellow "not sure", grey "something else".
-      "Clear" counts only the intended meaning; "Something else" answers still need coding by two of you.</p>
+  <section style="margin-bottom:32px">
+    <div class="section-head">
+      <h2>How the faces were read</h2>
+      <div class="seg" role="group" aria-label="Source">
+        <button type="button" data-src="all" aria-pressed="true">All answers</button>
+        <button type="button" data-src="phase1" aria-pressed="false">Cue check</button>
+        <button type="button" data-src="replay" aria-pressed="false">Replay</button>
+      </div>
+    </div>
+    <p class="faint" style="margin-bottom:12px">Rows are the face shown, columns what participants picked. Green is the intended meaning, red another meaning, amber "not sure", neutral "something else".</p>
     <div class="panel-box" style="overflow:auto"><table class="data heat" id="matrix"></table></div>
   </section>
 
-  <section style="margin-bottom:34px">
-    <div class="section-head"><h2>Questionnaire</h2><span class="faint">SUS is 0-100. Turn-taking items are 1-5 agreement, plus open interview notes.</span></div>
+  <section style="margin-bottom:32px">
+    <div class="section-head">
+      <h2>Quick wrap-up, Godspeed &amp; SUS</h2>
+      <span class="faint">SUS is 0–100. Godspeed and turn-taking ratings are 1–5.</span>
+    </div>
+    <div class="tag-summary" id="tag-summary"></div>
     <div class="panel-box" style="overflow:auto"><table class="data" id="survey"></table></div>
   </section>
 
-  <section style="margin-bottom:34px">
-    <div class="section-head"><h2>Answers in their own words</h2><span class="faint">For the thematic analysis.</span></div>
+  <section style="margin-bottom:32px">
+    <div class="section-head">
+      <h2>Notes in their own words</h2>
+      <span class="faint">For thematic analysis.</span>
+    </div>
     <div class="panel-box" style="overflow:auto"><table class="data" id="words"></table></div>
   </section>
 
-  <div class="row"><button class="primary" id="csv-cues">Download cue answers (CSV)</button>
-    <button id="csv-survey">Download questionnaire (CSV)</button><button id="csv-events">Download timing per reaction (CSV)</button></div>
+  <div class="row">
+    <button type="button" class="primary" id="csv-cues">Download cue answers (CSV)</button>
+    <button type="button" id="csv-survey">Download wrap-up &amp; SUS (CSV)</button>
+    <button type="button" id="csv-events">Download cue timings (CSV)</button>
+  </div>
 </main>
 <script type="module">
-import { api, renderTopbar, downloadCSV, MEANINGS } from './common.js';
+import { api, renderTopbar, downloadCSV, MEANINGS, FEEL_TAGS } from './common.js';
 import { INVESTOR_INFO } from './investors.js';
 renderTopbar('results.html');
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CUE_NAMES = { nod: 'Listening nod', tilt: 'Puzzled tilt', frown: 'Skeptical frown', smile: 'Smile' };
+const TAG_LABELS = Object.fromEntries(FEEL_TAGS.map(t => [t.id, t.label]));
 const COLS = [...MEANINGS.map(m => [m.id, m.text]), ['unsure', "I'm not sure"], ['other', 'Something else']];
 const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
@@ -60,12 +73,27 @@ for (const [pid, events] of logs) {
     if (e.type === 'qa_cues' && e.typed) typed++;
     if (e.type === 'pitch_cues' || e.type === 'qa_cues') {
       cueEvents++; fallbacks += (e.fallbacks || []).length;
-      for (const [inv, d] of Object.entries(e.delay_ms || {})) timing.push({ participant: pid, phase: e.phase, investor: inv, cue: e.cues[inv], delay_ms: d, stt_ms: e.stt_ms, llm_ms: e.llm_ms, line: e.line });
+      for (const [inv, d] of Object.entries(e.delay_ms || {})) {
+        timing.push({ participant: pid, phase: e.phase, investor: inv, cue: e.cues[inv], delay_ms: d, stt_ms: e.stt_ms, llm_ms: e.llm_ms, line: e.line });
+      }
     }
-    if ((e.type === 'phase1_answer' || e.type === 'replay_answer') && e.choice)
-      answers.push({ source: e.type === 'phase1_answer' ? 'phase1' : 'replay', participant: pid, cue: e.cue_intended || e.cue_shown,
-        investor: e.investor, line: e.line, choice: e.choice, choice_text: e.choice_text, own_words: e.own_words, did: e.did || '',
-        code_auto: e.code_auto, code_A: '', code_B: '', code_final: '' });
+    if ((e.type === 'phase1_answer' || e.type === 'replay_answer') && e.choice) {
+      answers.push({
+        source: e.type === 'phase1_answer' ? 'phase1' : 'replay',
+        participant: pid,
+        cue: e.cue_intended || e.cue_shown,
+        investor: e.investor,
+        line: e.line,
+        choice: e.choice,
+        choice_text: e.choice_text,
+        own_words: e.own_words,
+        did: e.did || '',
+        code_auto: e.code_auto,
+        code_A: '',
+        code_B: '',
+        code_final: '',
+      });
+    }
     if (e.type === 'survey_answers') surveys.push(e);
   }
 }
@@ -75,58 +103,86 @@ const clear = answers.filter(a => a.code_auto === 'clear').length;
 $('stats').innerHTML = [
   [ids.length, 'participants with data'],
   [sessions, 'finished pitch sessions'],
-  [answers.length ? `${Math.round(clear / answers.length * 100)}%` : '-', `faces read as intended (${clear} of ${answers.length})`],
-  [delays.length ? `${(median(delays) / 1000).toFixed(1)} s` : '-', 'median delay from pause to reaction (target: under 3 s)'],
+  [answers.length ? `${Math.round(clear / answers.length * 100)}%` : '–', `faces read as intended (${clear} of ${answers.length})`],
+  [delays.length ? `${(median(delays) / 1000).toFixed(1)} s` : '–', 'median delay from pause to reaction (target < 3 s)'],
   [`${fallbacks}`, `LLM answers that fell back to neutral (of ${cueEvents * 3})`],
-  [`${misheard}`, `times "say it again" was needed, ${typed} typed answers`],
+  [`${misheard}`, `times "say it again" was needed (${typed} typed)`],
 ].map(([v, l]) => `<div class="stat"><b>${v}</b><span class="faint">${l}</span></div>`).join('');
 
 let src = 'all';
 function drawMatrix() {
   const rows = answers.filter(a => src === 'all' || a.source === src);
-  if (!rows.length) { $('matrix').innerHTML = '<tr><td class="faint">No answers yet. Run a cue check or a replay first.</td></tr>'; return; }
-  let html = `<tr><th>Face shown</th>${COLS.map(([, t]) => `<th class="num">${esc(t)}</th>`).join('')}<th class="num">Clear</th></tr>`;
+  if (!rows.length) {
+    $('matrix').innerHTML = '<tr><td class="faint">No answers yet. Run a cue check or a pilot session first.</td></tr>';
+    return;
+  }
+  let html = `<tr><th>Face shown</th>${COLS.map(([, t]) => `<th class="col-cue">${esc(t)}</th>`).join('')}<th class="num">Clear</th></tr>`;
   for (const cue of Object.keys(CUE_NAMES)) {
     const r = rows.filter(a => a.cue === cue);
     html += `<tr><td><b>${CUE_NAMES[cue]}</b><br><span class="faint">n = ${r.length}</span></td>`;
     for (const [id] of COLS) {
-      const n = r.filter(a => a.choice === id).length, share = r.length ? n / r.length : 0;
-      const col = id === cue ? '92,194,140' : id === 'unsure' ? '232,182,78' : id === 'other' ? '150,160,185' : '239,111,94';
-      html += `<td class="cell${id === cue ? ' intended' : ''}" style="background:rgba(${col},${(share * 0.85).toFixed(2)})">${n || ''}</td>`;
+      const n = r.filter(a => a.choice === id).length;
+      const share = r.length ? n / r.length : 0;
+      const col = id === cue ? '31,122,85' : id === 'unsure' ? '158,103,16' : id === 'other' ? '104,114,133' : '196,59,49';
+      const alpha = n ? (0.14 + share * 0.42).toFixed(2) : '0';
+      html += `<td class="cell${id === cue ? ' intended' : ''}" style="background:rgba(${col},${alpha})">${n || ''}</td>`;
     }
     const c = r.filter(a => a.code_auto === 'clear').length;
-    html += `<td class="num"><b>${r.length ? Math.round(c / r.length * 100) + '%' : '-'}</b></td></tr>`;
+    html += `<td class="num"><b>${r.length ? Math.round(c / r.length * 100) + '%' : '–'}</b></td></tr>`;
   }
   $('matrix').innerHTML = html;
 }
 document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
-  src = b.dataset.src; document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); drawMatrix();
+  src = b.dataset.src;
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  drawMatrix();
 });
 drawMatrix();
 
 if (surveys.length) {
+  const tagCounts = {};
+  for (const s of surveys) {
+    for (const id of (s.feel_tags || [])) tagCounts[id] = (tagCounts[id] || 0) + 1;
+  }
+  const tagEntries = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]);
+  $('tag-summary').innerHTML = tagEntries.map(([id, n]) =>
+    `<span class="tag-stat">${esc(TAG_LABELS[id] || id)} <b>${n}</b></span>`
+  ).join('');
+
   const hasGodspeed = surveys.some(s => typeof s.likeability === 'number');
   const keys = [
     ['sus_score', 'SUS'],
     ...(hasGodspeed ? [['likeability', 'Likeability'], ['intelligence', 'Intelligence']] : []),
-    ['turn_who', 'Who talked'], ['turn_when', 'When to talk'], ['faces_noticed', 'Noticed faces'],
+    ['turn_who', 'Who talked'],
+    ['turn_when', 'When to talk'],
+    ['faces_noticed', 'Noticed faces'],
   ];
   const avg = k => {
     const vals = surveys.map(s => s[k]).filter(v => typeof v === 'number');
-    return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '-';
+    return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '–';
   };
-  const notes = s => [s.turn_clear, s.turn_awkward, s.feel, s.confused].filter(Boolean).map(esc).join('<br>');
-  $('survey').innerHTML = `<tr><th>Participant</th>${keys.map(([, l]) => `<th class="num">${l}</th>`).join('')}<th>Open answers</th></tr>` +
-    surveys.map(s => `<tr><td>${esc(s.participant)}</td>${keys.map(([k]) => `<td class="num">${s[k] ?? '-'}</td>`).join('')}<td>${notes(s)}</td></tr>`).join('') +
+  const formatNotes = s => {
+    const parts = [];
+    if (Array.isArray(s.feel_tags) && s.feel_tags.length) {
+      parts.push(`<b>Tags:</b> ${s.feel_tags.map(t => esc(TAG_LABELS[t] || t)).join(', ')}`);
+    }
+    const texts = [s.comment, s.turn_clear, s.turn_awkward, s.feel, s.confused].filter(Boolean);
+    for (const t of texts) parts.push(esc(t));
+    return parts.join('<br>') || '<span class="faint">–</span>';
+  };
+  $('survey').innerHTML = `<tr><th>Participant</th>${keys.map(([, l]) => `<th class="num">${l}</th>`).join('')}<th>Tags &amp; comments</th></tr>` +
+    surveys.map(s => `<tr><td><b>${esc(s.participant)}</b></td>${keys.map(([k]) => `<td class="num">${s[k] ?? '–'}</td>`).join('')}<td>${formatNotes(s)}</td></tr>`).join('') +
     `<tr><td><b>Mean</b></td>${keys.map(([k]) => `<td class="num"><b>${avg(k)}</b></td>`).join('')}<td></td></tr>`;
-} else $('survey').innerHTML = '<tr><td class="faint">No questionnaires yet.</td></tr>';
+} else {
+  $('survey').innerHTML = '<tr><td class="faint">No wrap-up answers yet.</td></tr>';
+}
 
 const worded = answers.filter(a => a.own_words || a.choice === 'other' || a.did);
 $('words').innerHTML = worded.length
-  ? `<tr><th>Who</th><th>Face shown</th><th>Picked</th><th>In their own words</th><th>What they did</th></tr>` +
-    worded.map(a => `<tr><td>${esc(a.participant)}<br><span class="faint">${INVESTOR_INFO[a.investor]?.name || ''}</span></td><td>${CUE_NAMES[a.cue] || a.cue}</td>
-      <td>${a.choice === 'other' ? `Something else: ${esc(a.choice_text)}` : esc(a.choice_text)}</td><td>${esc(a.own_words)}</td><td>${esc(a.did)}</td></tr>`).join('')
-  : '<tr><td class="faint">No written answers yet.</td></tr>';
+  ? `<tr><th>Who</th><th>Face shown</th><th>Picked</th><th>In their own words</th></tr>` +
+    worded.map(a => `<tr><td><b>${esc(a.participant)}</b><br><span class="faint">${INVESTOR_INFO[a.investor]?.name || ''}</span></td><td>${CUE_NAMES[a.cue] || a.cue}</td>
+      <td>${a.choice === 'other' ? `Something else: ${esc(a.choice_text)}` : esc(a.choice_text)}</td><td>${esc([a.own_words, a.did].filter(Boolean).join(' — '))}</td></tr>`).join('')
+  : '<tr><td class="faint">No written notes yet.</td></tr>';
 
 $('csv-cues').onclick = () => downloadCSV('cue_answers.csv', answers);
 $('csv-survey').onclick = () => downloadCSV('questionnaire.csv', surveys.map(({ type, t, t_rel_ms, server_time, ...r }) => r));

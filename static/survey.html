@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Questionnaire - The Pitch Room</title>
+<title>Quick wrap-up - The Pitch Room</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -11,106 +11,57 @@
 <main>
   <header id="topbar"></header>
   <div class="narrow">
-  <h1 style="margin:18px 0 8px">A few questions</h1>
-  <p class="muted">About 4 minutes. Go with your first impression.</p>
-  <div class="row" style="margin:14px 0 26px"><label class="field">Participant number <input id="pid" autocomplete="off" style="width:120px;font-weight:700"></label></div>
+    <div class="row" style="margin:0 0 18px" id="pid-row">
+      <label class="field">Participant ID <input id="pid" autocomplete="off" style="width:120px;font-weight:750"></label>
+    </div>
 
-  <form id="form">
-    <section class="panel-box" style="margin-bottom:18px">
-      <h2 style="margin-bottom:12px">Turn-taking and experience</h2>
-      <table class="likert" id="turn"></table>
-      <label class="field" style="display:flex;margin-top:16px">Was it clear which investor was speaking and when it was your turn?
-        <textarea name="turn_clear"></textarea></label>
-      <label class="field" style="display:flex;margin-top:12px">Did anything about turn-taking or timing feel awkward or slow?
-        <textarea name="turn_awkward"></textarea></label>
-      <label class="field" style="display:flex;margin-top:12px">What was it like to pitch to this panel?
-        <textarea name="feel"></textarea></label>
-      <label class="field" style="display:flex;margin-top:12px">Was anything confusing, or did anything feel off?
-        <textarea name="confused"></textarea></label>
+    <section id="wizard" class="panel-box">
+      <div id="wiz-body"></div>
+      <div id="wiz-foot" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--line)"></div>
     </section>
 
-    <section class="panel-box" style="margin-bottom:18px">
-      <h2 style="margin-bottom:4px">Using the system (SUS)</h2>
-      <p class="faint">1 = strongly disagree, 5 = strongly agree.</p>
-      <table class="likert" id="sus"></table>
+    <section id="done" class="panel-box hidden">
+      <div class="done-check" aria-hidden="true">✓</div>
+      <h1 style="font-size:34px;margin-bottom:10px">All done, thank you!</h1>
+      <p class="muted" id="done-note"></p>
+      <a class="btn primary big" id="back" href="test.html" style="margin-top:8px">Back to study hub</a>
+      <div class="quiet-return hidden" id="done-quiet">
+        <span class="faint">You can take off the headset and hand the laptop back.</span>
+        <a id="quiet-back" href="test.html">Researcher: study hub</a>
+      </div>
     </section>
-
-    <p class="notice error hidden" id="missing"></p>
-    <div class="row"><button class="primary big" type="submit">Send my answers</button></div>
-  </form>
-
-  <section id="done" class="panel-box hidden" style="margin-top:20px">
-    <h1 style="font-size:40px;margin-bottom:12px">Thank you, that's everything!</h1>
-    <p class="muted" id="done-note"></p>
-    <a class="btn primary" id="back" href="test.html">Back to the test runner</a>
-  </section>
   </div>
 </main>
 <script type="module">
-import { renderTopbar, makeLogger, params } from './common.js';
+import { renderTopbar, params, mountWrapupWizard } from './common.js';
 renderTopbar('test.html');
 const $ = id => document.getElementById(id);
-$('pid').value = params().get('p') || '';
+const fromTest = params().get('from') === 'test';
+const initialPid = params().get('p') || '';
+$('pid').value = initialPid;
+if (fromTest && initialPid) {
+  $('pid-row').classList.add('hidden');
+}
 
-// Turn-taking (SQ2), 1-5 agree
-const TURN = [
-  ['turn_who', 'It was always clear which investor was talking to me.'],
-  ['turn_when', 'I knew when it was my turn to speak.'],
-  ['faces_noticed', 'I noticed how the investors reacted while I was talking.'],
-];
-// System Usability Scale (Brooke, 1996)
-const SUS = [
-  'I think that I would like to use this system frequently.',
-  'I found the system unnecessarily complex.',
-  'I thought the system was easy to use.',
-  'I think that I would need the support of a technical person to be able to use this system.',
-  'I found the various functions in this system were well integrated.',
-  'I thought there was too much inconsistency in this system.',
-  'I would imagine that most people would learn to use this system very quickly.',
-  'I found the system very cumbersome to use.',
-  'I felt very confident using the system.',
-  'I needed to learn a lot of things before I could get going with this system.',
-];
-
-const radios = name => [1, 2, 3, 4, 5].map(v => `<td><input type="radio" name="${name}" value="${v}" aria-label="${v}"></td>`).join('');
-const head = '<tr class="anchors"><th></th><th class="lo" colspan="2">Strongly disagree</th><th></th><th class="hi" colspan="2">Strongly agree</th></tr>' +
-  '<tr><th></th>' + [1, 2, 3, 4, 5].map(v => `<th>${v}</th>`).join('') + '</tr>';
-$('turn').innerHTML = head + TURN.map(([k, q]) => `<tr data-name="${k}"><td>${q}</td>${radios(k)}</tr>`).join('');
-$('sus').innerHTML = head + SUS.map((q, i) => `<tr data-name="sus_${i + 1}"><td>${q}</td>${radios(`sus_${i + 1}`)}</tr>`).join('');
-
-$('form').onsubmit = async e => {
-  e.preventDefault();
-  const pid = $('pid').value.trim();
-  const fd = new FormData($('form'));
-  const names = [...TURN.map(t => t[0]), ...SUS.map((_, i) => `sus_${i + 1}`)];
-  const missing = names.filter(n => !fd.get(n));
-  document.querySelectorAll('tr[data-name]').forEach(tr => tr.classList.toggle('missing', missing.includes(tr.dataset.name)));
-  if (!pid || missing.length) {
-    $('missing').textContent = !pid ? 'Fill in the participant number at the top.' : `${missing.length} question${missing.length > 1 ? 's are' : ' is'} still open. They are marked in red.`;
-    $('missing').classList.remove('hidden');
-    document.querySelector('tr.missing')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return;
-  }
-  const n = k => Number(fd.get(k));
-  // SUS score: odd items (score - 1), even items (5 - score), sum x 2.5 -> 0..100
-  let s = 0; for (let i = 1; i <= 10; i++) s += i % 2 ? n(`sus_${i}`) - 1 : 5 - n(`sus_${i}`);
-  const answers = Object.fromEntries(names.map(k => [k, n(k)]));
-  const result = {
-    participant: pid, ...answers,
-    sus_score: s * 2.5,
-    turn_clear: (fd.get('turn_clear') || '').trim(),
-    turn_awkward: (fd.get('turn_awkward') || '').trim(),
-    feel: (fd.get('feel') || '').trim(),
-    confused: (fd.get('confused') || '').trim(),
-  };
-  const log = makeLogger(pid);
-  await log('survey_answers', result);
-  await log('survey_end');
-  $('form').classList.add('hidden'); $('done').classList.remove('hidden');
-  $('done-note').textContent = `Saved for ${pid}.`;
-  $('back').href = `test.html?p=${encodeURIComponent(pid)}`;
-  window.scrollTo(0, 0);
-};
+mountWrapupWizard({
+  bodyEl: $('wiz-body'),
+  footEl: $('wiz-foot'),
+  getPid: () => $('pid').value.trim(),
+  onDone: res => {
+    $('wizard').classList.add('hidden');
+    $('pid-row').classList.add('hidden');
+    $('done').classList.remove('hidden');
+    $('done-note').textContent = `Everything is saved under ${res.participant}.`;
+    const hubHref = `test.html?p=${encodeURIComponent(res.participant)}`;
+    $('back').href = hubHref;
+    $('quiet-back').href = hubHref;
+    if (fromTest) {
+      $('back').classList.add('hidden');
+      $('done-quiet').classList.remove('hidden');
+    }
+    window.scrollTo(0, 0);
+  },
+});
 </script>
 </body>
 </html>

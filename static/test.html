@@ -2,116 +2,351 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Test runner - The Pitch Room</title>
+<title>Study hub - The Pitch Room</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<main>
-  <header id="topbar"></header>
-  <h1 style="margin:18px 0 8px">Test runner</h1>
-  <p class="muted" style="max-width:62ch">One page per participant. Pick what they do, then press the button for each step.
-    The participant answers on the laptop by clicking, and the answers are scored for you.</p>
+<body class="hub-page">
+<div class="hub-shell">
+  <!-- LEFT: DEEP BROADCAST STUDIO WALL + PARTICIPANT SLATE + LIVE PANEL -->
+  <aside class="hub-stage" aria-label="Participant slate and studio preview">
+    <div class="hub-stage-top">
+      <a class="brand" href="test.html">
+        <svg viewBox="0 0 34 34" aria-hidden="true">
+          <rect x="1" y="1" width="32" height="32" rx="9" fill="#24375a"/>
+          <circle cx="9.5" cy="15" r="4.1" fill="#7da3d9"/>
+          <circle cx="17" cy="13.5" r="4.5" fill="#5ec4ac"/>
+          <circle cx="24.5" cy="15" r="4.1" fill="#b49be8"/>
+          <rect x="5" y="21" width="24" height="5" rx="2" fill="#b37d4a"/>
+        </svg>
+        <span>The Pitch Room</span>
+      </a>
+      <span class="mode-note" id="mode-pill"></span>
+    </div>
 
-  <div class="runner" style="margin-top:26px">
-    <div class="panel-box">
-      <label class="field">Participant number <input id="pid" autocomplete="off" style="width:140px;font-weight:700"></label>
-      <p class="faint" style="margin:8px 0 18px">Use P01, P02 ... for pilot sessions and C01, C02 ... for cue checks.</p>
-      <div class="field" style="margin-bottom:16px">What do they do?
-        <div class="seg" role="group" aria-label="Test type">
-          <button data-mode="pilot" aria-pressed="true">Pilot session</button>
-          <button data-mode="cues" aria-pressed="false">Cue check only</button>
+    <div class="hub-slate">
+      <div>
+        <label class="hub-slate-label" for="pid">Participant on deck</label>
+        <div class="hub-id-row">
+          <input id="pid" class="hub-id-input" autocomplete="off" maxlength="12" aria-label="Participant ID">
+          <button type="button" class="hub-next-btn" id="btn-next-id">+ Next unused</button>
         </div>
       </div>
-      <label class="check"><input type="checkbox" id="open-first" checked> Ask for their own words before showing the answer options</label>
-      <p class="faint" style="margin:6px 0 0 27px">Keeps the open question from the proposal. Turn off for a faster run.</p>
-      <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
-      <h3 style="margin-bottom:8px">Before you start</h3>
-      <ul class="muted" style="margin:0;padding-left:20px;font-size:16px">
-        <li>The consent form is signed.</li>
-        <li>Headset on, Chrome or Edge, sound on.</li>
-        <li>Don't tell them what the faces are meant to mean.</li>
-        <li>Sit beside them and write down anything they say out loud.</li>
-      </ul>
+
+      <div class="hub-roster-wrap">
+        <span class="hub-slate-label" id="roster-label">Recorded sessions</span>
+        <div class="hub-roster" id="roster" role="list"></div>
+      </div>
     </div>
 
-    <div>
-      <h2 style="margin-bottom:6px" id="task-title">Steps for this participant</h2>
-      <ol class="tasks" id="tasks"></ol>
-      <div class="row" style="margin-top:18px"><a class="btn primary big" id="go" href="#">Start</a>
-        <span class="faint" id="go-hint"></span></div>
+    <div class="hub-preview" id="hub-stage" aria-hidden="true"></div>
+  </aside>
+
+  <!-- RIGHT: CLEAN STUDIO CONTROL SHEET -->
+  <main class="hub-desk" style="max-width:none;margin:0;padding:0">
+    <header class="hub-nav-bar">
+      <nav class="topnav" aria-label="Study pages">
+        <a href="test.html" aria-current="page">Run</a>
+        <a href="results.html">Results</a>
+        <a href="index.html" class="sub-nav">Room</a>
+        <a href="lab.html" class="sub-nav">Cue lab</a>
+      </nav>
+    </header>
+
+    <div class="hub-desk-body">
+      <section class="hub-intro">
+        <h1>Run a session</h1>
+        <p>Pick a phase, confirm the setup, then hand over the laptop. The participant moves straight through without returning here.</p>
+      </section>
+
+      <!-- WAI-ARIA APG Tabs for study phase -->
+      <section class="hub-section" aria-label="Study phase">
+        <div class="phase-tabs" role="tablist" aria-label="Study phase">
+          <button type="button" class="phase-tab" role="tab" id="tab-pilot" data-mode="pilot" aria-selected="true" aria-controls="panel-run" tabindex="0">
+            <b>Full pilot</b>
+            <span>About 10 min. Pitch, 3 questions, 5 replays, wrap-up.</span>
+          </button>
+          <button type="button" class="phase-tab" role="tab" id="tab-cues" data-mode="cues" aria-selected="false" aria-controls="panel-run" tabindex="-1">
+            <b>Cue check (Phase 1)</b>
+            <span>About 90 sec. 8 short clips, 1-tap meaning choice.</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Run-of-show progress panel -->
+      <section class="hub-section" id="panel-run" role="tabpanel" aria-labelledby="tab-pilot">
+        <div class="hub-section-head">
+          <h2 id="task-title">Run of show for P02</h2>
+          <span id="task-status">Ready to start</span>
+        </div>
+        <ol class="stage-list" id="tasks"></ol>
+      </section>
+
+      <!-- Prominent readiness gates (Full pilot only) -->
+      <section class="hub-section" id="pilot-checks">
+        <div class="hub-section-head">
+          <h2>Before handing over the laptop</h2>
+          <span>Checked skips the participant gate</span>
+        </div>
+        <div class="ready-grid">
+          <button type="button" class="ready-tile" id="btn-consent" aria-pressed="true">
+            <span class="ready-box" aria-hidden="true">✓</span>
+            <span>
+              <b>Consent form signed</b>
+              <span>Paper or verbal consent confirmed</span>
+            </span>
+          </button>
+          <button type="button" class="ready-tile" id="btn-headset" aria-pressed="true">
+            <span class="ready-box" aria-hidden="true">✓</span>
+            <span>
+              <b>Headset on and mic ready</b>
+              <span>Worn and plugged into this laptop</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Single dominant CTA -->
+      <section class="hub-launch-block">
+        <a class="btn primary big full hub-launch-cta" id="go" href="#">Launch P02 full pilot</a>
+        <p class="hub-note" id="go-hint"><b>Researcher reminder:</b> don't tell participants what the faces mean. Sit beside them and note any hesitation or mishearing.</p>
+      </section>
     </div>
-  </div>
-</main>
+  </main>
+</div>
+
 <script type="module">
-import { renderTopbar, api, params } from './common.js';
-renderTopbar('test.html');
+import { Panel } from './investors.js';
+import { api, getStatus, params } from './common.js';
+
 const $ = id => document.getElementById(id);
 
 const STEPS = {
   pilot: [
-    { id: 'session', page: 'index.html', title: 'Pitch session', note: 'Prepare, pitch, three questions, verdicts. About 8 minutes.', doneEvent: 'session_end' },
-    { id: 'replay', page: 'replay.html', title: 'Replay of 5 moments', note: 'They see moments from their own session again and say what each face meant. About 3 minutes.', doneEvent: 'replay_end' },
-    { id: 'survey', page: 'survey.html', title: 'Questionnaire', note: 'Turn-taking, how it felt, and SUS. About 3 minutes.', doneEvent: 'survey_end' },
+    { id: 'session', page: 'index.html', title: 'Pitch, Q&A, and verdicts', note: 'Pick & prep startup, 2-min pitch, 3 questions, verdicts.', doneEvent: 'session_end' },
+    { id: 'replay', page: 'replay.html', title: '5-moment replay', note: 'Plays automatically right after verdicts inside the room.', doneEvent: 'replay_end' },
+    { id: 'survey', page: 'survey.html', title: 'Quick wrap-up', note: 'Turn-taking, Godspeed ratings, and 10-item SUS.', doneEvent: 'survey_end' },
   ],
   cues: [
-    { id: 'clips', page: 'clips.html', title: 'Cue check, 8 clips', note: 'A founder line, then one investor reacts. They say what it meant. About 4 minutes.', doneEvent: 'phase1_end' },
+    { id: 'clips', page: 'clips.html', title: 'Cue check (8 clips)', note: 'One founder line, one investor cue, 1-tap meaning choice.', doneEvent: 'phase1_end' },
   ],
 };
 
-let mode = localStorage.getItem('pr-mode') || 'pilot';
-$('pid').value = params().get('p') || localStorage.getItem('pr-pid') || 'P01';
-// the number says what they do: C01... cue check, P01... pilot session
-const modeFor = pid => /^C\d/i.test(pid) ? 'cues' : /^P\d/i.test(pid) ? 'pilot' : null;
-mode = modeFor($('pid').value) || mode;
-$('open-first').checked = localStorage.getItem('pr-open-first') !== '0';
+// Mount the live miniature investor panel on the studio wall
+const previewPanel = new Panel($('hub-stage'));
+previewPanel.allLookAtUser();
 
-document.querySelectorAll('.seg button').forEach(b => {
-  b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
-  b.onclick = () => { mode = b.dataset.mode; localStorage.setItem('pr-mode', mode);
-    document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    if (mode === 'cues' && /^P/i.test($('pid').value)) $('pid').value = 'C01';
-    if (mode === 'pilot' && /^C/i.test($('pid').value)) $('pid').value = 'P01';
-    refresh(); };
+// Live backend mode pill
+getStatus().then(st => {
+  const pill = $('mode-pill');
+  const voice = { openai: 'OpenAI voices', kokoro: 'Kokoro voices', browser: 'browser voices' }[st.tts] || 'browser voices';
+  if (st.fake) {
+    pill.textContent = 'Practice mode';
+    pill.classList.add('practice');
+    pill.title = 'No OpenAI calls: speech is not transcribed and cues are random.';
+  } else {
+    pill.textContent = 'OpenAI live';
+    pill.title = `Cues: ${st.llm}, STT: ${st.stt}, Voice: ${voice}.`;
+  }
 });
-$('pid').oninput = () => { clearTimeout(window.__t); window.__t = setTimeout(() => {
-  const m = modeFor($('pid').value.trim());
-  if (m && m !== mode) { mode = m; localStorage.setItem('pr-mode', mode);
-    document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.mode === mode))); }
-  refresh(); }, 300); };
-$('open-first').onchange = () => localStorage.setItem('pr-open-first', $('open-first').checked ? '1' : '0');
+
+let mode = localStorage.getItem('pr-mode') || 'pilot';
+let consentReady = true;
+let headsetReady = true;
+let knownLogs = [];
+const logCache = new Map();
+
+const modeFor = pid => /^C\d/i.test(pid) ? 'cues' : /^P\d/i.test(pid) ? 'pilot' : null;
+const pad2 = n => String(n).padStart(2, '0');
+
+function nextUnusedId(forMode) {
+  const prefix = forMode === 'cues' ? 'C' : 'P';
+  const re = new RegExp(`^${prefix}(\\d+)$`, 'i');
+  let max = 0;
+  for (const id of knownLogs) {
+    const m = id.match(re);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `${prefix}${pad2(max + 1)}`;
+}
+
+// Initial state
+$('pid').value = params().get('p') || localStorage.getItem('pr-pid') || 'P01';
+mode = modeFor($('pid').value) || mode;
+
+const tabs = [...document.querySelectorAll('.phase-tab')];
+function selectMode(nextMode, { adjustId = false } = {}) {
+  mode = nextMode;
+  localStorage.setItem('pr-mode', mode);
+  tabs.forEach(t => {
+    const active = t.dataset.mode === mode;
+    t.setAttribute('aria-selected', String(active));
+    t.tabIndex = active ? 0 : -1;
+  });
+  $('panel-run').setAttribute('aria-labelledby', mode === 'pilot' ? 'tab-pilot' : 'tab-cues');
+  // Subtle stage response to selected phase
+  previewPanel.svg.querySelectorAll('.plate').forEach(p => {
+    p.classList.toggle('target', mode === 'cues' && p.dataset.id === 'numbers');
+  });
+  if (adjustId) {
+    const cur = $('pid').value.trim();
+    if (mode === 'cues' && /^P/i.test(cur)) $('pid').value = nextUnusedId('cues');
+    if (mode === 'pilot' && /^C/i.test(cur)) $('pid').value = nextUnusedId('pilot');
+  }
+  refresh();
+}
+
+// WAI-ARIA APG Tabs keyboard navigation (ArrowLeft, ArrowRight, Home, End)
+tabs.forEach((tab, idx) => {
+  tab.onclick = () => selectMode(tab.dataset.mode, { adjustId: true });
+  tab.onkeydown = e => {
+    let targetIdx = null;
+    if (e.key === 'ArrowRight') targetIdx = (idx + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') targetIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') targetIdx = 0;
+    else if (e.key === 'End') targetIdx = tabs.length - 1;
+    if (targetIdx !== null) {
+      e.preventDefault();
+      tabs[targetIdx].focus();
+      selectMode(tabs[targetIdx].dataset.mode, { adjustId: true });
+    }
+  };
+});
+
+$('btn-consent').onclick = () => {
+  consentReady = !consentReady;
+  $('btn-consent').setAttribute('aria-pressed', String(consentReady));
+  refresh();
+};
+$('btn-headset').onclick = () => {
+  headsetReady = !headsetReady;
+  $('btn-headset').setAttribute('aria-pressed', String(headsetReady));
+  refresh();
+};
+$('btn-next-id').onclick = () => {
+  $('pid').value = nextUnusedId(mode);
+  $('pid').focus();
+  refresh();
+};
+
+$('pid').oninput = () => {
+  clearTimeout(window.__t);
+  window.__t = setTimeout(() => {
+    const m = modeFor($('pid').value.trim());
+    if (m && m !== mode) selectMode(m);
+    else refresh();
+  }, 220);
+};
+
+function link(s, pid) {
+  const ready = mode === 'pilot' && consentReady && headsetReady ? '&ready=1' : '';
+  return `${s.page}?p=${encodeURIComponent(pid)}&from=test${ready}`;
+}
+
+async function fetchLog(pid) {
+  if (logCache.has(pid)) return logCache.get(pid);
+  try {
+    const ev = await api(`/api/log/${encodeURIComponent(pid)}`);
+    logCache.set(pid, ev);
+    return ev;
+  } catch {
+    return [];
+  }
+}
+
+async function loadRoster() {
+  try {
+    knownLogs = await api('/api/logs');
+  } catch {
+    knownLogs = [];
+  }
+  await Promise.all(knownLogs.map(id => fetchLog(id)));
+  renderRoster();
+}
+
+function renderRoster() {
+  const activePid = $('pid').value.trim() || 'P01';
+  const box = $('roster');
+  if (!knownLogs.length) {
+    $('roster-label').textContent = 'Recorded sessions';
+    box.innerHTML = `<span class="hub-slate-label" style="opacity:.6">No sessions logged yet.</span>`;
+    return;
+  }
+  $('roster-label').textContent = `Recorded sessions (${knownLogs.length})`;
+  box.innerHTML = knownLogs.map(id => {
+    const ev = logCache.get(id) || [];
+    const types = new Set(ev.map(e => e.type));
+    const done = types.has('survey_end') || types.has('phase1_end');
+    const state = types.has('survey_end') ? 'done'
+      : types.has('phase1_end') ? 'done'
+      : types.has('session_end') ? 'replay'
+      : 'started';
+    return `<button type="button" class="roster-chip${done ? ' is-done' : ''}" data-pid="${id}" aria-current="${id === activePid}">
+      <span class="r-mark" aria-hidden="true">${done ? '✓' : '○'}</span>
+      <span>${id}</span>
+      <span class="r-state">${state}</span>
+    </button>`;
+  }).join('');
+  box.querySelectorAll('.roster-chip').forEach(b => {
+    b.onclick = () => {
+      $('pid').value = b.dataset.pid;
+      const m = modeFor(b.dataset.pid);
+      if (m && m !== mode) selectMode(m);
+      else refresh();
+    };
+  });
+}
 
 let refreshN = 0;
 async function refresh() {
-  const pid = $('pid').value.trim(), my = ++refreshN;
+  const pid = $('pid').value.trim() || 'P01';
+  const my = ++refreshN;
   localStorage.setItem('pr-pid', pid);
-  let events = [];
-  try { events = await api(`/api/log/${encodeURIComponent(pid)}`); } catch { /* no log yet */ }
-  if (my !== refreshN) return; // a newer refresh is on its way
+  $('pilot-checks').classList.toggle('hidden', mode !== 'pilot');
+  $('task-title').textContent = `Run of show for ${pid}`;
+  renderRoster();
+
+  const events = await fetchLog(pid);
+  if (my !== refreshN) return;
   const types = new Set(events.map(e => e.type));
   const steps = STEPS[mode];
+  const doneCount = steps.filter(s => types.has(s.doneEvent)).length;
   const next = steps.find(s => !types.has(s.doneEvent));
+
+  $('task-status').textContent = doneCount === 0
+    ? 'Ready to start'
+    : doneCount === steps.length
+      ? 'All steps saved'
+      : `${doneCount} of ${steps.length} complete`;
+
   $('tasks').innerHTML = steps.map((s, i) => {
     const done = types.has(s.doneEvent);
-    return `<li class="${done ? 'done' : s === next ? 'next' : ''}"><span class="n">${done ? '&#10003;' : i + 1}</span>
+    return `<li class="stage-row ${done ? 'done' : s === next ? 'next' : ''}">
+      <span class="stage-num">${done ? '✓' : i + 1}</span>
       <div><b>${s.title}</b><small>${s.note}</small></div>
-      <a href="${link(s, pid)}" class="faint">${done ? 'Run again' : 'Open'}</a></li>`;
+      <a href="${link(s, pid)}">${done ? 'Run again' : 'Open alone'}</a>
+    </li>`;
   }).join('');
+
   const go = $('go');
   if (next) {
-    go.href = link(next, pid); go.textContent = `Start: ${next.title}`; go.classList.remove('hidden');
-    $('go-hint').textContent = types.size ? `${pid} has done ${steps.filter(s => types.has(s.doneEvent)).length} of ${steps.length} steps.` : '';
+    go.href = link(next, pid);
+    if (mode === 'pilot' && next.id === 'session') {
+      go.textContent = `Launch ${pid} full pilot`;
+    } else if (mode === 'cues') {
+      go.textContent = `Launch ${pid} cue check`;
+    } else {
+      go.textContent = `Resume ${pid}: ${next.title}`;
+    }
   } else {
-    go.href = 'results.html'; go.textContent = 'All done. See the results';
-    $('go-hint').textContent = `Next participant: change the number above.`;
+    go.href = 'results.html';
+    go.textContent = `View results for ${pid}`;
   }
 }
-function link(s, pid) {
-  const of = $('open-first').checked ? '1' : '0';
-  return `${s.page}?p=${encodeURIComponent(pid)}&from=test&open=${of}`;
-}
-refresh();
+
+selectMode(mode);
+loadRoster().then(refresh);
 </script>
 </body>
 </html>
