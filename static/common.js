@@ -186,6 +186,7 @@ export async function say(panel, speaker, text, captionEl, prepared) {
 
 async function playOnly(panel, buf) {
   const ctx = panel.ensureAudio();
+  if (ctx.state === 'suspended') await ctx.resume();
   const ab = await ctx.decodeAudioData(buf.slice(0));
   const src = ctx.createBufferSource(); src.buffer = ab; src.connect(ctx.destination);
   return new Promise(res => { src.onended = res; src.start(); });

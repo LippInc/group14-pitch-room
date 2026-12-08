@@ -569,13 +569,13 @@ TTS_ENGINE = os.getenv("TTS_ENGINE", "auto").lower()
 
 # (model, voice, speaking style). The first that works is remembered per speaker.
 OPENAI_VOICES = {
-    "cautious": [(TTS_MODEL, "ash", "Speak calmly and a little slowly, like a careful older investor."),
+    "cautious": [(TTS_MODEL, "onyx", "Natural conversational tone. Calm, experienced older investor speaking smoothly and clearly in an everyday rhythm."),
                  ("tts-1", "onyx", None)],
-    "numbers": [(TTS_MODEL, "coral", "Speak briskly and confidently, like a sharp finance person."),
+    "numbers": [(TTS_MODEL, "marin", "Natural conversational tone. Confident, sharp, practical female investor speaking smoothly and clearly at a normal everyday pace."),
                 ("tts-1", "nova", None)],
-    "vision": [(TTS_MODEL, "verse", "Speak warmly and with curiosity, like an enthusiastic young investor."),
+    "vision": [(TTS_MODEL, "cedar", "Natural conversational tone. Friendly, curious, upbeat young investor speaking smoothly and naturally at an everyday pace."),
                ("tts-1", "echo", None)],
-    "narrator": [(TTS_MODEL, "alloy", "Speak like a student founder giving a pitch, natural and clear."),
+    "narrator": [(TTS_MODEL, "nova", "Natural conversational tone. Clear, relaxed university student presenting a startup idea smoothly at an everyday pace."),
                  ("tts-1", "alloy", None)],
 }
 _openai_ok = {}  # speaker -> index into OPENAI_VOICES that worked

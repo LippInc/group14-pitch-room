@@ -460,6 +460,7 @@ export class Panel {
   }
   allLookAtUser() { for (const id of INVESTOR_IDS) this.setGaze(id, 'user'); }
   reset() {
+    this.stopSpeaking();
     for (const id of INVESTOR_IDS) {
       const s = this.inv[id];
       s.cueQueue = []; if (s.cur) { s.cur.resolve(); s.cur = null; }
@@ -467,6 +468,14 @@ export class Panel {
     }
     this.clearVerdicts();
     this.allLookAtUser();
+  }
+
+  stopSpeaking() {
+    if (this._stopActiveSpeech) {
+      const stop = this._stopActiveSpeech;
+      this._stopActiveSpeech = null;
+      stop();
+    }
   }
 
   showVerdict(id, decision) {
@@ -489,7 +498,9 @@ export class Panel {
 
   // play audio (ArrayBuffer: mp3/wav) with lip-sync; resolves when finished
   async speak(id, arrayBuffer) {
+    this.stopSpeaking();
     const ctx = this.ensureAudio();
+    if (ctx.state === 'suspended') await ctx.resume();
     const buf = await ctx.decodeAudioData(arrayBuffer.slice(0));
     const src = ctx.createBufferSource(); src.buffer = buf;
     const an = ctx.createAnalyser(); an.fftSize = 1024;
@@ -505,7 +516,19 @@ export class Panel {
       requestAnimationFrame(loop);
     };
     return new Promise(resolve => {
-      src.onended = () => { playing = false; s.level = 0; resolve(); };
+      const finish = () => {
+        if (!playing) return;
+        playing = false;
+        s.level = 0;
+        if (this._stopActiveSpeech === stop) this._stopActiveSpeech = null;
+        resolve();
+      };
+      const stop = () => {
+        try { src.stop(); } catch { /* already stopped */ }
+        finish();
+      };
+      this._stopActiveSpeech = stop;
+      src.onended = finish;
       src.start(); loop();
     });
   }
