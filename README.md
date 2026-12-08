@@ -61,7 +61,7 @@ python server.py
 ## Study tools
 
 ### Study hub (`test.html`)
-Backstage launcher with an editable participant slate, clickable session roster from `logs/`, keyboard-accessible phase tabs (`Full pilot` or `Cue check`), live step status, and researcher readiness checks for consent and headset. Pages opened from the hub hide the top navigation bar and lock the finish screen so participants hand the laptop back.
+Backstage launcher with an editable participant slate, clickable session roster from `logs/`, keyboard-accessible phase tabs (`Full pilot` or `Cue check`), live step status, and researcher readiness checks for consent and headset (these start unticked for every participant). A recorded run, such as a test run, can be deleted from the roster after a confirmation popup; the file moves to `logs/deleted/`, so it can be restored, and the ID becomes free again. Pages opened from the hub hide the top navigation bar and lock the finish screen so participants hand the laptop back.
 
 ![Study hub](docs/screenshots/study-hub.png)
 
@@ -79,15 +79,15 @@ Trigger any cue, gaze shift, lean, thinking pose, or investor voice on demand wh
 
 | Page / File | What it does |
 |---|---|
-| `static/test.html` | Study hub with participant slate, session roster, readiness checks, and phase launcher |
+| `static/test.html` | Study hub with participant slate, session roster (with delete run), readiness checks, and phase launcher |
 | `static/index.html`, `static/session.js` | Split-screen studio session: welcome, merged pick and prepare, pitch with pinned facts, Q&A with pinned question and voice meter, verdicts, inline 5-moment replay, and inline wrap-up |
 | `static/clips.html` | Phase 1 cue check (8 clips) with audio prefetching and unified 1-tap answer card |
 | `static/replay.html`, `static/survey.html` | Standalone backups for Phase 2 moment replay and the 4-step wrap-up questionnaire (turn-taking, Godspeed Likeability and Perceived Intelligence, and 10-item SUS) |
 | `static/common.js` | Shared API helpers, 16 kHz PCM WAV capture, unified answer card, replay moment picker, and wrap-up wizard |
 | `static/investors.js` | SVG studio stage, investor looks, and cue animations (`CUE_KEYFRAMES`) |
-| `static/results.html` | Live confusion matrix, cue latency median, Godspeed and SUS summary, and CSV exports |
+| `static/results.html` | Live confusion matrix (filter by source: all answers, Phase 1 cue check, or after-pitch replay, each with its answer count), cue latency median, Godspeed and SUS summary, and CSV exports |
 | `static/lab.html` | Interactive cue and voice tester |
-| `server.py` | FastAPI backend, OpenAI STT/LLM/TTS endpoints, TTS caching, and JSONL logging |
+| `server.py` | FastAPI backend, OpenAI STT/LLM/TTS endpoints, TTS caching, JSONL logging, and run deletion (`DELETE /api/log/{participant}`, moves the file to `logs/deleted/`) |
 
 <details>
 <summary><b>Technical details and privacy</b></summary>
@@ -96,6 +96,6 @@ Trigger any cue, gaze shift, lean, thinking pose, or investor voice on demand wh
 - **Models:** Live pitch cues use `gpt-5-nano` (`reasoning_effort="minimal"`, strict JSON schema) to stay under the 3-second latency target. Q&A questions, Q&A replies (with an `understood` check for garbled speech), and verdicts use `reasoning_effort="low"` with multi-turn conversation history, per-investor angles, and plain everyday language with no finance acronyms. Speech-to-text uses `gpt-4o-mini-transcribe` via `asyncio.to_thread`; speech output uses `gpt-4o-mini-tts` with automatic fallback to `tts-1`, Kokoro, or browser voices.
 - **Environment overrides:** `LLM_MODEL`, `QA_LLM_MODEL`, `STT_MODEL`, `TTS_MODEL`, and `TTS_ENGINE` (`auto`, `openai`, `kokoro`, `browser`).
 - **Turn signals vs. cues:** Gaze, leaning in, thinking pose, and pause nods are scripted. Only the four reaction cues and spoken dialogue come from the LLM.
-- **Privacy:** No participant audio or video is saved. `logs/<participant>.jsonl` stores transcripts, cue labels, timings, and survey answers under participant IDs. Delete `logs/` at the end of the course.
+- **Privacy:** No participant audio or video is saved. `logs/<participant>.jsonl` stores transcripts, cue labels, timings, and survey answers under participant IDs. Delete `logs/` (including `logs/deleted/`) at the end of the course.
 
 </details>
