@@ -41,7 +41,10 @@ TTS_MODEL = os.getenv("TTS_MODEL", "gpt-4o-mini-tts")
 client = None
 if not FAKE:
     from openai import OpenAI
-    client = OpenAI()  # reads OPENAI_API_KEY from the environment / .env
+    # reads OPENAI_API_KEY from the environment / .env.
+    # No Brotli: an old `brotli` package (Anaconda ships 1.0.9) crashes the decoder,
+    # which silently turns every transcript and LLM reply into an empty result.
+    client = OpenAI(default_headers={"Accept-Encoding": "gzip, deflate"})
 
 CUES = ["nod", "tilt", "frown", "smile"]
 INVESTORS = ["cautious", "numbers", "vision"]
