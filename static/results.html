@@ -65,10 +65,45 @@ const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) =
 const ids = await api('/api/logs').catch(() => []);
 const logs = await Promise.all(ids.map(id => api(`/api/log/${encodeURIComponent(id)}`).then(ev => [id, ev]).catch(() => [id, []])));
 
+// Pick the latest completed run of a phase per participant so retries or restarts never double-count.
+function latestRun(events, startType, endType, itemType, preferFn = null) {
+  const runs = [];
+  let cur = null;
+  for (const e of events) {
+    if (e.type === startType) {
+      cur = [e];
+      runs.push(cur);
+    } else if (cur) {
+      cur.push(e);
+    }
+  }
+  if (!runs.length) {
+    return itemType && events.some(e => e.type === itemType) ? events : [];
+  }
+  if (preferFn) {
+    for (let i = runs.length - 1; i >= 0; i--) {
+      if (preferFn(runs[i])) return runs[i];
+    }
+  }
+  for (let i = runs.length - 1; i >= 0; i--) {
+    if (runs[i].some(e => e.type === endType)) return runs[i];
+  }
+  if (itemType) {
+    for (let i = runs.length - 1; i >= 0; i--) {
+      if (runs[i].some(e => e.type === itemType)) return runs[i];
+    }
+  }
+  return runs[runs.length - 1];
+}
+
 const answers = [], surveys = [], timing = [];
 let sessions = 0, misheard = 0, typed = 0, fallbacks = 0, cueEvents = 0;
 for (const [pid, events] of logs) {
-  for (const e of events) {
+  const sessionEvents = latestRun(
+    events, 'session_start', 'session_end', 'pitch_cues',
+    run => run.some(e => e.type === 'session_end' && e.pitch_presented !== false),
+  );
+  for (const e of sessionEvents) {
     if (e.type === 'session_end') sessions++;
     if (e.type === 'qa_misheard') misheard++;
     if (e.type === 'qa_cues' && e.typed) typed++;
@@ -78,25 +113,30 @@ for (const [pid, events] of logs) {
         timing.push({ participant: pid, phase: e.phase, investor: inv, cue: e.cues[inv], delay_ms: d, stt_ms: e.stt_ms, llm_ms: e.llm_ms, line: e.line });
       }
     }
-    if ((e.type === 'phase1_answer' || e.type === 'replay_answer') && e.choice) {
-      answers.push({
-        source: e.type === 'phase1_answer' ? 'phase1' : 'replay',
-        participant: pid,
-        cue: e.cue_intended || e.cue_shown,
-        investor: e.investor,
-        line: e.line,
-        choice: e.choice,
-        choice_text: e.choice_text,
-        own_words: e.own_words,
-        did: e.did || '',
-        code_auto: e.code_auto,
-        code_A: '',
-        code_B: '',
-        code_final: '',
-      });
-    }
-    if (e.type === 'survey_answers') surveys.push(e);
   }
+  const phase1Answers = latestRun(events, 'phase1_start', 'phase1_end', 'phase1_answer')
+    .filter(e => e.type === 'phase1_answer' && e.choice);
+  const replayAnswers = latestRun(events, 'replay_start', 'replay_end', 'replay_answer')
+    .filter(e => e.type === 'replay_answer' && e.choice);
+  for (const e of [...phase1Answers, ...replayAnswers]) {
+    answers.push({
+      source: e.type === 'phase1_answer' ? 'phase1' : 'replay',
+      participant: pid,
+      cue: e.cue_intended || e.cue_shown,
+      investor: e.investor,
+      line: e.line,
+      choice: e.choice,
+      choice_text: e.choice_text,
+      own_words: e.own_words,
+      did: e.did || '',
+      code_auto: e.code_auto,
+      code_A: '',
+      code_B: '',
+      code_final: '',
+    });
+  }
+  const lastSurvey = [...events].reverse().find(e => e.type === 'survey_answers');
+  if (lastSurvey) surveys.push(lastSurvey);
 }
 
 const delays = timing.filter(t => t.phase === 'pitch').map(t => t.delay_ms);

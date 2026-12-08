@@ -363,6 +363,16 @@ async function refresh() {
     go.href = 'results.html';
     go.textContent = `View results for ${pid}`;
   }
+  const hint = $('go-hint');
+  hint.replaceChildren();
+  if (knownLogs.includes(pid)) {
+    const b1 = document.createElement('b'); b1.textContent = 'Heads up:';
+    const b2 = document.createElement('b'); b2.textContent = '+ Next unused';
+    hint.append(b1, ` ${pid} already has recorded data. Click `, b2, ' for a new participant, or delete this run first if it was a test.');
+  } else {
+    const b = document.createElement('b'); b.textContent = 'Researcher reminder:';
+    hint.append(b, " don't tell participants what the faces mean. Sit beside them and note any hesitation or mishearing.");
+  }
 }
 
 // Delete a recorded run (e.g. a test run), after a confirmation popup

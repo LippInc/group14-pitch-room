@@ -11,8 +11,10 @@ const SETTINGS = {
   pitchSeconds: 120,         // soft limit: the timer turns red
   pitchHardStop: 150,        // the pitch ends automatically here
   silenceNudgeSeconds: 20,   // initial silence before an investor gently checks in
-  pauseMs: 1050,             // silence that counts as a pause (long enough not to chop mid-sentence)
+  pauseMs: 1350,             // silence that counts as a pause (long enough not to chop mid-sentence)
   minSpeechMs: 1200,         // speech needed before a pause triggers a nod + LLM cue
+  minCueWords: 4,            // carry shorter fragments forward instead of reacting to 2-3 word stubs
+  pttTailMs: 250,            // keep recording briefly after releasing Space so final syllables aren't clipped
   qaOrder: ['numbers', 'cautious', 'vision'],
 };
 
@@ -32,13 +34,14 @@ let pid = 'P01', log, startup, stream;
 let consentOk = readyFromHub, headsetOk = readyFromHub;
 const pitchLines = [];                         // transcribed stretches of the pitch
 let fullPitchText = '';                        // unbroken full-pitch transcript for Q&A and verdicts
+let carryFragment = '';                        // short (<4 word) fragment held until the next chunk arrives
 const cueCounts = Object.fromEntries(INVESTOR_IDS.map(id => [id, { nod: 0, tilt: 0, frown: 0, smile: 0 }]));
 const transcript = [];                         // [{who, text}]
 const sessionCueEvents = [];                   // in-memory LLM cue events for instant inline replay
 
 const sttHint = () => {
   if (!startup) return '';
-  return startup.id === 'studynest' ? `${startup.name} in Leiden` : startup.name;
+  return startup.id === 'studynest' ? `${startup.name}, Leiden` : startup.name;
 };
 
 renderTopbar('index.html');
@@ -108,6 +111,7 @@ function stopMicStream() {
 function resetSessionState() {
   pitchLines.length = 0;
   fullPitchText = '';
+  carryFragment = '';
   transcript.length = 0;
   sessionCueEvents.length = 0;
   $('transcript').replaceChildren();
@@ -256,6 +260,7 @@ async function runRoom({ isRetry = false } = {}) {
 
 // ------------------------------------------------------------- pitch: open mic, nods at pauses, LLM cues
 const pending = new Set();
+let chunkChain = Promise.resolve();
 
 async function runPitchLoop() {
   const checkHistory = [];
@@ -374,12 +379,15 @@ async function runPitchLoop() {
     // Clear non-pitch lines so the real pitch starts clean for Q&A
     pitchLines.length = 0;
     fullPitchText = '';
+    carryFragment = '';
     attempt++;
     await sleep(200);
   }
 }
 
 function runPitch({ attempt = 1, checkHistory = [] } = {}) {
+  carryFragment = '';
+  chunkChain = Promise.resolve();
   return new Promise(resolve => {
     setStatus(attempt > 1 ? 'Microphone is open — go ahead with your pitch.' : 'Microphone is open.', 'live');
     show('pitch-ctl', true); show('pitch-timer', true);
@@ -562,11 +570,11 @@ function runPitch({ attempt = 1, checkHistory = [] } = {}) {
       let chunkCount = nodTurn;
       if (hasVoice && utterance.length && speechMs >= 300) {
         const blob = encodeWav(utterance, ctx.sampleRate);
-        if (blob.size > 3000) { chunkCount++; track(handleChunk(blob, Date.now()).then(ok => { if (!ok) sttErrors++; })); }
+        if (blob.size > 3000) { chunkCount++; track(handleChunk(blob, Date.now(), { isFinal: true }).then(ok => { if (!ok) sttErrors++; })); }
       }
       // Fallback: if browser VAD never tripped (soft mic / room noise) OR multiple chunks occurred, transcribe full audio
       let fullWav = null;
-      if (chunkCount === 0 && allPitchFrames.length && peakRms > 0.0005) {
+      if (chunkCount === 0 && allPitchFrames.length && peakRms > 0.004) {
         const fallbackBlob = encodeWav(allPitchFrames, ctx.sampleRate);
         if (fallbackBlob.size > 3000) fullWav = fallbackBlob;
       } else if (chunkCount > 1 && (fullPitchFrames.length || allPitchFrames.length)) {
@@ -583,6 +591,10 @@ function runPitch({ attempt = 1, checkHistory = [] } = {}) {
         : Promise.resolve();
       await Promise.race([Promise.all([...pending, fullJob]), sleep(12000)]);
       await sleep(150);
+      if (carryFragment) {
+        pitchLines.push(carryFragment);
+        carryFragment = '';
+      }
       const finalText = (fullPitchText || pitchLines.join(' ')).trim();
       resolve({ reason: why, text: finalText, serverError: sttErrors > 0 && !finalText });
     };
@@ -593,34 +605,56 @@ function runPitch({ attempt = 1, checkHistory = [] } = {}) {
 
 function track(p) { pending.add(p); p.finally(() => pending.delete(p)); }
 
-async function handleChunk(blob, tPause) {
-  try {
-    const stt = await transcribe(blob, sttHint());
-    show('live-error', false);
-    const text = stt.text;
-    if (!text || text.split(/\s+/).length < 2) { log('pitch_chunk_empty', { t_pause: tPause, stt_ms: stt.ms }); return true; }
-    pitchLines.push(text);
-    addTranscript('You (pitch)', text);
-    const res = await api('/api/cues', { text, context: pitchLines.slice(0, -1), startup: startupText() });
-    const tResult = Date.now();
-    const shown = {};
-    await Promise.all(INVESTOR_IDS.map(id => {
-      const label = res.cues[id];
-      if (!CUES.includes(label)) return null;
-      cueCounts[id][label]++;
-      return panel.cue(id, label, t => { shown[id] = t; });
-    }));
-    sessionCueEvents.push({ type: 'pitch_cues', phase: 'pitch', line: text, cues: res.cues, t: tResult });
-    log('pitch_cues', {
-      phase: 'pitch', line: text, cues: res.cues, fallbacks: res.fallbacks, t_pause: tPause,
-      stt_ms: stt.ms, llm_ms: res.ms, t_result: tResult,
-      delay_ms: Object.fromEntries(Object.entries(shown).map(([id, t]) => [id, t - tPause])),
-    });
-    return true;
-  } catch (e) {
-    console.error(e); log('error', { where: 'pitch_chunk', message: String(e) });
-    return false;
-  }
+async function handleChunk(blob, tPause, { isFinal = false } = {}) {
+  // Start STT immediately in parallel, then serialize fragment merging & cues in original speech order.
+  const sttPromise = transcribe(blob, sttHint()).then(
+    stt => ({ ok: true, stt }),
+    err => ({ ok: false, err }),
+  );
+  const job = chunkChain.then(async () => {
+    const out = await sttPromise;
+    if (!out.ok) {
+      console.error(out.err); log('error', { where: 'pitch_chunk', message: String(out.err) });
+      return false;
+    }
+    try {
+      const stt = out.stt;
+      show('live-error', false);
+      const raw = (stt.text || '').trim();
+      const text = carryFragment && raw ? `${carryFragment} ${raw}` : (raw || (isFinal ? carryFragment : ''));
+      const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+      if (!text || words < 2) { log('pitch_chunk_empty', { t_pause: tPause, stt_ms: stt.ms }); return true; }
+      if (!isFinal && words < SETTINGS.minCueWords) {
+        carryFragment = text;
+        log('pitch_chunk_short', { t_pause: tPause, stt_ms: stt.ms, line: text });
+        return true;
+      }
+      carryFragment = '';
+      pitchLines.push(text);
+      addTranscript('You (pitch)', text);
+      const res = await api('/api/cues', { text, context: pitchLines.slice(0, -1), startup: startupText() });
+      const tResult = Date.now();
+      const shown = {};
+      await Promise.all(INVESTOR_IDS.map(id => {
+        const label = res.cues[id];
+        if (!CUES.includes(label)) return null;
+        cueCounts[id][label]++;
+        return panel.cue(id, label, t => { shown[id] = t; });
+      }));
+      sessionCueEvents.push({ type: 'pitch_cues', phase: 'pitch', line: text, cues: res.cues, t: tResult });
+      log('pitch_cues', {
+        phase: 'pitch', line: text, cues: res.cues, fallbacks: res.fallbacks, t_pause: tPause,
+        stt_ms: stt.ms, llm_ms: res.ms, t_result: tResult,
+        delay_ms: Object.fromEntries(Object.entries(shown).map(([id, t]) => [id, t - tPause])),
+      });
+      return true;
+    } catch (e) {
+      console.error(e); log('error', { where: 'pitch_chunk', message: String(e) });
+      return false;
+    }
+  });
+  chunkChain = job.then(() => {}, () => {});
+  return job;
 }
 
 // ------------------------------------------------------------- Q&A with push-to-talk
@@ -632,15 +666,25 @@ async function runQA() {
   const asked = [];
   const history = [];
   const pitchText = fullPitchText || pitchLines.join(' ');
-  for (const inv of SETTINGS.qaOrder) {
+  const prepareQuestion = (inv, askedSnap, historySnap) =>
+    api('/api/question', { investor: inv, pitch: pitchText, startup: startupText(), asked: askedSnap, history: historySnap })
+      .then(r => ({ question: r.question, audio: fetchSpeech(inv, r.question) }))
+      .catch(e => {
+        log('error', { where: 'question', message: String(e) });
+        const fallback = 'What is the biggest risk for your startup?';
+        return { question: fallback, audio: fetchSpeech(inv, fallback) };
+      });
+  let prefetched = null;
+
+  for (let qi = 0; qi < SETTINGS.qaOrder.length; qi++) {
+    const inv = SETTINGS.qaOrder[qi];
     panel.setLean(inv, true); panel.lookAt(inv); panel.setThinking(inv, true);
     markAsker(inv);
     setStatus(`${INVESTOR_INFO[inv].name} has a question`, 'wait');
-    let question;
-    try { question = (await api('/api/question', { investor: inv, pitch: pitchText, startup: startupText(), asked, history })).question; }
-    catch (e) { question = 'What is the biggest risk for your startup?'; log('error', { where: 'question', message: String(e) }); }
+    const qJob = prefetched || prepareQuestion(inv, asked.slice(), history.slice());
+    prefetched = null;
+    const { question, audio } = await qJob;
     asked.push(question);
-    const audio = fetchSpeech(inv, question);
     await audio;
     panel.setThinking(inv, false);
     log('qa_question', { investor: inv, question });
@@ -702,6 +746,9 @@ async function runQA() {
     }
     addTranscript('You', answer);
     history.push({ investor: INVESTOR_INFO[inv].name, question, answer });
+    // Prefetch the next investor's question + audio while this investor reacts and replies
+    const nextInv = SETTINGS.qaOrder[qi + 1];
+    if (nextInv) prefetched = prepareQuestion(nextInv, asked.slice(), history.slice());
 
     const replyAudio = fetchSpeech(inv, res.reply);
     panel.setThinking(inv, false);
@@ -737,9 +784,9 @@ function pushToTalk() {
     meter.style.width = '0%';
     meterLabel.textContent = 'Ready';
     const ctx = panel.ensureAudio();
-    let chunks = [], stopTap = null, recording = false, t0;
+    let chunks = [], stopTap = null, recording = false, stopping = false, t0;
     const start = () => {
-      if (recording) return; recording = true; chunks = []; t0 = Date.now();
+      if (recording || stopping) return; recording = true; chunks = []; t0 = Date.now();
       stopTap = createPcmTap(ctx, stream, frame => {
         chunks.push(frame);
         let sum = 0; for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
@@ -753,12 +800,18 @@ function pushToTalk() {
       $('ptt-text').innerHTML = '<b>Recording.</b><br>Let go when you are done.';
     };
     const stop = () => {
-      if (!recording) return; recording = false;
+      if (!recording || stopping) return;
+      recording = false;
+      stopping = true;
       const ms = Date.now() - t0;
-      if (stopTap) { stopTap(); stopTap = null; }
-      cleanup();
-      log('ptt', { ms });
-      resolve({ blob: encodeWav(chunks, ctx.sampleRate), ms });
+      btn.classList.remove('rec');
+      // Keep recording briefly after release so the final syllable is not clipped
+      setTimeout(() => {
+        if (stopTap) { stopTap(); stopTap = null; }
+        cleanup();
+        log('ptt', { ms });
+        resolve({ blob: encodeWav(chunks, ctx.sampleRate), ms });
+      }, SETTINGS.pttTailMs);
     };
     const kd = e => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) start(); } };
     const ku = e => { if (e.code === 'Space') { e.preventDefault(); stop(); } };

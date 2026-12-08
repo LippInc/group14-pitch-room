@@ -11,11 +11,15 @@ if it is installed, else from the browser. See the "speech out" section.
 import asyncio
 from contextlib import asynccontextmanager
 import hashlib
+import io
 import json
 import os
 import random
+import re
+import struct
 import threading
 import time
+import wave
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -139,6 +143,110 @@ def _audio_filename(filename: str | None, content_type: str | None) -> tuple[str
     return name, ct
 
 
+_STT_HALLUCINATIONS = {
+    "thank you", "thank you.", "thanks", "thanks.",
+    "thank you for watching", "thank you for watching.",
+    "thanks for watching", "thanks for watching.",
+    "please subscribe", "please subscribe.",
+    "you", "you.", "bye", "bye.",
+}
+
+
+def _norm_text(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
+
+def _wav_peak_window_rms(data: bytes, window_ms: int = 50) -> float | None:
+    """Return max normalized RMS (0..1) across short windows of a 16-bit PCM WAV, or None if unreadable."""
+    if not data.startswith(b"RIFF") or len(data) < 44:
+        return None
+    try:
+        with wave.open(io.BytesIO(data), "rb") as wf:
+            if wf.getsampwidth() != 2 or wf.getnframes() == 0:
+                return None
+            rate = wf.getframerate() or 16000
+            raw = wf.readframes(wf.getnframes())
+    except Exception:
+        return None
+    n = len(raw) // 2
+    if n == 0:
+        return None
+    samples = struct.unpack(f"<{n}h", raw[: n * 2])
+    step = max(1, int(rate * window_ms / 1000))
+    peak = 0.0
+    for i in range(0, n, step):
+        seg = samples[i : i + step]
+        rms = ((sum(s * s for s in seg) / len(seg)) ** 0.5) / 32768.0
+        if rms > peak:
+            peak = rms
+    return peak
+
+
+def _is_stt_hallucination(text: str, prompt: str, hint: str) -> bool:
+    norm = _norm_text(text)
+    if not norm:
+        return True
+    if text.strip().lower() in _STT_HALLUCINATIONS or norm in _STT_HALLUCINATIONS:
+        return True
+    for ref in (prompt, hint):
+        ref_norm = _norm_text(ref)
+        if ref_norm and norm == ref_norm:
+            return True
+    if norm.startswith("startup pitch and investor q a"):
+        return True
+    return False
+
+
+def _clean_qa_reply(reply: str) -> str:
+    text = (reply or "").strip()
+    if "?" not in text:
+        return text
+    # Drop trailing follow-up questions so the participant is never left with an unanswerable prompt.
+    parts = [p.strip() for p in re.split(r"(?<=[.!;])\s+", text) if p.strip()]
+    kept = [p for p in parts if "?" not in p]
+    if kept:
+        out = " ".join(kept).rstrip(";, ")
+        if out and out[-1] not in ".!":
+            out += "."
+        return out
+    return "Got it, thanks for clarifying."
+
+
+def _clean_verdict_line(line: str, decision: str) -> str:
+    text = (line or "").strip()
+    if not text:
+        return f"I'm {decision}."
+    tag = f"I'm {decision}."
+    # Strip a duplicate leading "I'm in/out because..." when the verdict is also stated later.
+    pattern = re.compile(r"\bi['’]m\s+(?:in|out)\b", re.IGNORECASE)
+    if len(pattern.findall(text)) > 1:
+        text = re.sub(
+            r"^\s*i['’]m\s+(?:in|out)\s*(?:because\s+|[,;:.—-]\s*)",
+            "",
+            text,
+            count=1,
+            flags=re.IGNORECASE,
+        ).strip()
+        # If there are still multiple occurrences, strip all and append cleanly once at the end.
+        if len(pattern.findall(text)) > 1:
+            text = re.sub(
+                r"(?:[,;:\s—-]+(?:so\s+)?|\bso\s+)\bi['’]m\s+(?:in|out)\b[.!]?",
+                "",
+                text,
+                flags=re.IGNORECASE,
+            )
+            text = re.sub(r"\bi['’]m\s+(?:in|out)\b[.!]?", "", text, flags=re.IGNORECASE)
+            text = re.sub(r"\s+([,.;])", r"\1", text).strip(" ,;—-")
+            text = f"{text}. {tag}" if text else tag
+        if text:
+            text = text[0].upper() + text[1:]
+    # Clean comma-splice right before final "I'm in/out."
+    text = re.sub(r",\s*(i['’]m\s+(?:in|out)[.!]?)\s*$", r". \1", text, flags=re.IGNORECASE)
+    if not re.search(r"i['’]m\s+(?:in|out)[.!]?\s*$", text, flags=re.IGNORECASE):
+        text = text.rstrip(".!?,; ") + f". {tag}"
+    return text
+
+
 @app.post("/api/transcribe")
 async def transcribe(audio: UploadFile = File(...), hint: str = Form("")):
     data = await audio.read()
@@ -155,14 +263,22 @@ async def transcribe(audio: UploadFile = File(...), hint: str = Form("")):
     # Very small blobs (e.g. accidental quick push-to-talk tap) are header-only and rejected by OpenAI
     if len(data) < 1200:
         return {"text": "", "ms": int((time.time() - t0) * 1000), "skipped": "too_short"}
+    # Pure silence / room static causes Whisper/transcribe to echo the prompt verbatim.
+    # Use peak 50 ms window RMS so long recordings with pauses and soft speech still pass.
+    peak_rms = _wav_peak_window_rms(data)
+    if peak_rms is not None and peak_rms < 0.0025:
+        return {"text": "", "ms": int((time.time() - t0) * 1000), "skipped": "silence"}
     name, ct = _audio_filename(audio.filename, audio.content_type)
-    stt_prompt = f"Startup pitch and investor Q&A{f' about {hint}' if hint else ''}."
+    # Keyword-only hint avoids sentence-style prompt echoing on quiet audio.
+    stt_prompt = hint.strip()
     try:
-        r = await asyncio.to_thread(
-            client.audio.transcriptions.create,
-            model=STT_MODEL, file=(name, data, ct), language="en", prompt=stt_prompt,
-        )
+        kw = {"model": STT_MODEL, "file": (name, data, ct), "language": "en"}
+        if stt_prompt:
+            kw["prompt"] = stt_prompt
+        r = await asyncio.to_thread(client.audio.transcriptions.create, **kw)
         text = r.text.strip()
+        if _is_stt_hallucination(text, stt_prompt, hint):
+            return {"text": "", "ms": int((time.time() - t0) * 1000), "skipped": "hallucination"}
     except Exception as e:
         print("transcribe error:", e)
         return {"text": "", "ms": int((time.time() - t0) * 1000), "error": "audio_rejected"}
@@ -472,12 +588,13 @@ def answer(req: AnswerReq):
             f"Investors:\n{personas_text()}\n"
             f"Cues: {CUE_MEANINGS}.\n"
             "Return:\n"
-            "1. understood (boolean): false ONLY if the founder's answer is garbled speech-to-text, gibberish, cut off, or makes no sense at all. "
-            "If it is a real spoken answer (even brief, uncertain, or weak), set understood = true.\n"
+            "1. understood (boolean): false if the founder's answer is garbled speech-to-text, gibberish, cuts off mid-sentence (e.g. ends with '...' or an unfinished clause), or makes no sense at all. "
+            "If it is a complete spoken answer (even brief, uncertain, or weak), set understood = true.\n"
             "2. A cue for EACH investor showing how they react to the answer, judged strictly from what the founder actually said and that investor's interests.\n"
-            f"3. A short spoken reply (max 16 words) from {req.investor}, the investor who asked. "
-            "Write plain, natural spoken English in first person (no name prefix, no finance/VC jargon like CAC, LTV, or ROI). "
-            "Give a real in-character reaction (e.g., whether that reassures you or still leaves a concern) — do NOT just echo or paraphrase the founder's sentence back to them. Do not ask another question."
+            f"3. A short spoken closing reply (max 15 words) from {req.investor}, the investor who asked. "
+            "Write plain, natural spoken English in first person (no name prefix, no finance/VC jargon like CAC, LTV, unit economics, or ROI). "
+            "Give a real in-character reaction (whether that reassures you or still leaves a concern) without echoing the founder's words. "
+            "This ends your turn: NEVER ask a follow-up question and NEVER include a question mark."
         )
         user = (
             f"Pitch transcript: \"{req.pitch.strip() or '(no pitch spoken)'}\"\n"
@@ -497,7 +614,7 @@ def answer(req: AnswerReq):
         }
         try:
             raw = llm_json(system, user, schema, "answer", model=QA_LLM_MODEL, effort="low")
-            reply = raw.get("reply", "")
+            reply = _clean_qa_reply(raw.get("reply", ""))
             understood = True if req.typed else bool(raw.get("understood", True))
         except Exception as e:
             print("answer error:", e)
@@ -538,9 +655,10 @@ def verdicts(req: VerdictReq):
         system = (
             "Three investors give their final spoken verdict on a student startup pitch.\n"
             f"Investors:\n{personas_text()}\n"
-            "Each speaks ONE natural sentence (10 to 22 words) in first person: state one concrete reason from the pitch or Q&A, then end with \"I'm in.\" or \"I'm out.\" (say it once, only at the end).\n"
+            "Each speaks ONE natural sentence (10 to 22 words) in first person: state one concrete reason from the pitch or Q&A, then end with \"I'm in.\" or \"I'm out.\".\n"
             "Rules:\n"
-            "- Speak naturally in plain everyday English as the investor (NO name prefix like 'Hale:', NO finance/VC acronyms like CAC or LTV, NEVER mention 'smiles', 'frowns', 'cues', or 'faces').\n"
+            "- NEVER start the sentence with \"I'm in\" or \"I'm out\" — say it ONCE, only at the very end.\n"
+            "- Speak naturally in plain everyday English as the investor (NO name prefix like 'Hale:', NO finance/VC jargon like CAC, LTV, unit economics, or go-to-market, NEVER mention 'smiles', 'frowns', 'cues', or 'faces').\n"
             "- Base your verdict STRICTLY on what the founder actually said in the transcript.\n"
             "- Match the decision to the sentiment of the cues shown (mostly smiles -> 'in'; mostly frowns/tilts or almost nothing pitched -> 'out')."
         )
@@ -551,9 +669,10 @@ def verdicts(req: VerdictReq):
     schema = {"type": "object", "properties": {inv: one for inv in INVESTORS}, "required": INVESTORS,
               "additionalProperties": False}
     res = llm_json(system, user, schema, "verdicts", model=QA_LLM_MODEL, effort="low")
-    if req.no_pitch:
-        for inv in INVESTORS:
+    for inv in INVESTORS:
+        if req.no_pitch:
             res[inv]["decision"] = "out"
+        res[inv]["line"] = _clean_verdict_line(res[inv].get("line", ""), res[inv]["decision"])
     return res
 
 
