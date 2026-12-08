@@ -734,6 +734,21 @@ def read_log(participant: str):
     return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+@app.delete("/api/log/{participant}")
+def delete_log(participant: str):
+    """Remove a participant's run (e.g. a test run) from the roster and the results.
+    The file is moved to logs/deleted/ rather than erased, so a wrong click can be undone by moving it back."""
+    p = log_path(participant)
+    if not p.exists():
+        raise HTTPException(404, "no log for this participant")
+    trash = LOG_DIR / "deleted"
+    trash.mkdir(exist_ok=True)
+    dest = trash / f"{p.stem}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+    with _log_lock:
+        p.replace(dest)
+    return {"ok": True, "moved_to": f"logs/deleted/{dest.name}"}
+
+
 @app.get("/api/logs")
 def list_logs():
     """Participant numbers that have a log, for the results page."""

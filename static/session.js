@@ -8,7 +8,6 @@ import {
 
 // ------------------------------------------------------------- settings (tune these in team tests)
 const SETTINGS = {
-  prepSeconds: 180,
   pitchSeconds: 120,         // soft limit: the timer turns red
   pitchHardStop: 150,        // the pitch ends automatically here
   silenceNudgeSeconds: 20,   // initial silence before an investor gently checks in
@@ -60,6 +59,15 @@ function addTranscript(who, text) {
   li.append(b, document.createTextNode(text));
   $('transcript').appendChild(li);
   $('live-feed').scrollTop = $('live-feed').scrollHeight;
+  return li;
+}
+
+// The question being asked sits in the pinned box above the transcript; its transcript row stays hidden
+// until the next question replaces the pin, so the same text never shows twice on screen.
+let pinnedQuestionRow = null;
+function releasePinnedQuestion() {
+  if (pinnedQuestionRow) pinnedQuestionRow.classList.remove('hidden');
+  pinnedQuestionRow = null;
 }
 
 // ------------------------------------------------------------- 1. check-in / welcome
@@ -165,15 +173,7 @@ function openPrepareScreen() {
     $('prep-meter').style.width = `${Math.round(v * 100)}%`;
     if (v > 0.12) $('mic-hint').textContent = 'Microphone looks good.';
   });
-  let left = SETTINGS.prepSeconds;
-  $('prep-timer').textContent = fmt(left);
-  const t = setInterval(() => {
-    left--;
-    $('prep-timer').textContent = fmt(Math.max(0, left));
-    if (left <= 0) clearInterval(t);
-  }, 1000);
   $('btn-pitch').onclick = () => {
-    clearInterval(t);
     stopMeter();
     startup = chosen;
     log = makeLogger(pid);
@@ -199,7 +199,7 @@ function setStep(step, { skippedQa = false } = {}) {
   });
   show('live-pitch-facts', step === 'pitch');
   show('live-qa-facts', step === 'qa');
-  if (step !== 'qa') show('qa-pin', false);
+  if (step !== 'qa') { show('qa-pin', false); releasePinnedQuestion(); }
   if (step === 'qa') {
     $('live-qa-facts').open = false;
     $('transcript').replaceChildren();
@@ -648,7 +648,9 @@ async function runQA() {
     $('qa-pin-who').textContent = `${INVESTOR_INFO[inv].name} asks`;
     $('qa-pin-q').textContent = question;
     show('qa-pin', true);
-    addTranscript(INVESTOR_INFO[inv].name, question);
+    releasePinnedQuestion();
+    pinnedQuestionRow = addTranscript(INVESTOR_INFO[inv].name, question);
+    pinnedQuestionRow.classList.add('hidden');
     await say(panel, inv, question, null, audio);
 
     let answer = '', attempts = 0, typed = false, res = null;

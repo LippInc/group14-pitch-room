@@ -27,7 +27,7 @@ Participants run straight through one room from launch to wrap-up without switch
 
 ```mermaid
 flowchart LR
-    A["Study hub<br/>ID, consent, headset"] --> B["Pick & prepare<br/>4 cards, 3 min + mic check"]
+    A["Study hub<br/>ID, consent, headset"] --> B["Pick & prepare<br/>4 cards, no time limit + mic check"]
     B --> C["Pitch<br/>Pinned facts + live cues"]
     C --> D["Q&A<br/>3 plain questions, hold Space"]
     D --> E["Verdicts<br/>I'm in / I'm out"]

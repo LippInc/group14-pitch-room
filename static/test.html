@@ -81,6 +81,9 @@
           <span id="task-status">Ready to start</span>
         </div>
         <ol class="stage-list" id="tasks"></ol>
+        <div class="run-delete-row hidden" id="run-delete-row">
+          <button type="button" class="ghost sm danger-link" id="btn-delete-run">Delete this run</button>
+        </div>
       </section>
 
       <!-- Prominent readiness gates (Full pilot only) -->
@@ -90,14 +93,14 @@
           <span>Checked skips the participant gate</span>
         </div>
         <div class="ready-grid">
-          <button type="button" class="ready-tile" id="btn-consent" aria-pressed="true">
+          <button type="button" class="ready-tile" id="btn-consent" aria-pressed="false">
             <span class="ready-box" aria-hidden="true">✓</span>
             <span>
               <b>Consent form signed</b>
               <span>Paper or verbal consent confirmed</span>
             </span>
           </button>
-          <button type="button" class="ready-tile" id="btn-headset" aria-pressed="true">
+          <button type="button" class="ready-tile" id="btn-headset" aria-pressed="false">
             <span class="ready-box" aria-hidden="true">✓</span>
             <span>
               <b>Headset on and mic ready</b>
@@ -116,11 +119,26 @@
   </main>
 </div>
 
+<!-- Confirm before deleting a recorded run -->
+<dialog class="confirm-dialog" id="delete-dialog" aria-labelledby="delete-title">
+  <form method="dialog">
+    <h2 id="delete-title">Delete run P01?</h2>
+    <p id="delete-body">All recorded answers for P01 disappear from the roster and from Results. The ID can then be used again.</p>
+    <p class="faint" id="delete-note">A backup copy is kept in <code>logs/deleted/</code> in case you need it back.</p>
+    <p class="notice error hidden" id="delete-error"></p>
+    <div class="confirm-actions">
+      <button type="submit" value="cancel" class="ghost" id="btn-delete-cancel" autofocus>Cancel</button>
+      <button type="submit" value="delete" class="danger" id="btn-delete-confirm">Delete run</button>
+    </div>
+  </form>
+</dialog>
+
 <script type="module">
 import { Panel } from './investors.js';
 import { api, getStatus, params } from './common.js';
 
 const $ = id => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
 
 const STEPS = {
   pilot: [
@@ -152,8 +170,8 @@ getStatus().then(st => {
 });
 
 let mode = localStorage.getItem('pr-mode') || 'pilot';
-let consentReady = true;
-let headsetReady = true;
+let consentReady = false;
+let headsetReady = false;
 let knownLogs = [];
 const logCache = new Map();
 
@@ -314,6 +332,8 @@ async function refresh() {
   const doneCount = steps.filter(s => types.has(s.doneEvent)).length;
   const next = steps.find(s => !types.has(s.doneEvent));
 
+  show('run-delete-row', knownLogs.includes(pid));
+
   $('task-status').textContent = doneCount === 0
     ? 'Ready to start'
     : doneCount === steps.length
@@ -344,6 +364,34 @@ async function refresh() {
     go.textContent = `View results for ${pid}`;
   }
 }
+
+// Delete a recorded run (e.g. a test run), after a confirmation popup
+$('btn-delete-run').onclick = () => {
+  const pid = $('pid').value.trim();
+  if (!knownLogs.includes(pid)) return;
+  $('delete-title').textContent = `Delete run ${pid}?`;
+  $('delete-body').textContent = `All recorded answers for ${pid} disappear from the roster and from Results. The ID ${pid} can then be used again.`;
+  show('delete-error', false);
+  $('delete-dialog').dataset.pid = pid;
+  $('delete-dialog').returnValue = ''; // Esc keeps the old returnValue, so clear it: only the Delete button may delete
+  $('delete-dialog').showModal();
+};
+$('delete-dialog').addEventListener('close', async () => {
+  const dlg = $('delete-dialog');
+  if (dlg.returnValue !== 'delete') return;
+  const pid = dlg.dataset.pid;
+  const r = await fetch(`/api/log/${encodeURIComponent(pid)}`, { method: 'DELETE' }).catch(() => null);
+  if (!r || !r.ok) {
+    $('delete-error').textContent = `Could not delete ${pid}. Is python server.py still running?`;
+    show('delete-error', true);
+    dlg.returnValue = '';
+    dlg.showModal();
+    return;
+  }
+  logCache.delete(pid);
+  await loadRoster();
+  refresh();
+});
 
 selectMode(mode);
 loadRoster().then(refresh);

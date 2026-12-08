@@ -34,9 +34,11 @@ export const INVESTOR_INFO = {
 //   hx, hy   head shift in px
 //   pitch    nod, -1..1 (+ = chin down)        yaw   head turn, -1..1 (+ = to viewer's right)
 //   brow     brow height in px (negative = up)  browTilt  degrees, + = inner ends down (frowning)
-//   browAsym extra raise of the left brow, px
+//   browAsym extra raise of the left brow, px    browTiltL  extra tilt of the left brow only (- = arched up)
 //   curve    mouth: + smile, - frown           open  mouth open, px      mouthX  mouth shift, px
+//   mouthW   mouth width offset, px (- = narrower)                       mouthSlant  left corner up / right corner down, px
 //   lid      upper lids 0 (open) .. 1 (closed) squint  lower lids up 0..1 (smiling eyes)
+//   lidR     extra upper lid on the viewer-right eye only (one-eye squint)
 //   gx, gy   pupils, -1..1                     blush 0..1
 export const CUE_KEYFRAMES = {
   // "I follow you": two calm nods with a slight smile
@@ -48,20 +50,21 @@ export const CUE_KEYFRAMES = {
     [660, { pitch: 0, curve: 1.5 }],
     [900, {}],
   ],
-  // "I don't get that" (puzzled): head tilts, both brows go up with the inner ends highest, eyes open a bit wider,
-  // lips slightly parted and level, eyes glance up
+  // "I don't get that" (puzzled): big head tilt and a slight lean in (trying to follow), brows drawn together with
+  // the inner ends a little up but NOT lifted overall (lifted brows + wide eyes read as surprise or "really?"),
+  // eyes normal, and a small lopsided open mouth (the slanted "huh?" mouth). Head tilt and mouth carry it.
   tilt: [
     [0, {}],
-    [280, { rot: 12, hx: 5, yaw: 0.12, brow: -8, browTilt: -13, lid: -0.14, open: 2.6, curve: -1.5, gx: 0.25, gy: -0.35 }],
-    [1450, { rot: 13, hx: 5, yaw: 0.12, brow: -9, browTilt: -14, lid: -0.14, open: 2.6, curve: -1.5, gx: 0.25, gy: -0.35 }],
+    [300, { rot: 13, hx: 6, yaw: 0.1, lean: 0.35, brow: 0, browTilt: -9, browAsym: 4, lid: -0.06, open: 4.5, curve: -1.2, mouthSlant: 3.2, mouthW: -5, mouthX: -3 }],
+    [1450, { rot: 14, hx: 6, yaw: 0.1, lean: 0.35, brow: 0, browTilt: -10, browAsym: 4, lid: -0.06, open: 4.5, curve: -1.2, mouthSlant: 3.5, mouthW: -5, mouthX: -3 }],
     [1850, {}],
   ],
-  // "I doubt that" (skeptical): brows down and knitted, eyes narrowed from below, lips pressed and pulled to one side,
-  // head pulls back a little
+  // "I doubt that" (skeptical): ONE brow raised high and kept nearly level, the other lowered over a narrowed eye
+  // (lidR), lips flat and pressed to one side, head pulled back a touch. A symmetric V-frown reads as anger, so no V.
   frown: [
     [0, {}],
-    [260, { brow: 6, browTilt: 15, curve: -5, mouthX: 6, squint: 0.55, lid: 0.08, pitch: -0.35, hy: -2, rot: -3 }],
-    [1450, { brow: 7, browTilt: 16, curve: -5.5, mouthX: 7, squint: 0.6, lid: 0.1, pitch: -0.35, hy: -2, rot: -4 }],
+    [260, { browAsym: 21, brow: 5, browTilt: 7, browTiltL: -4, lid: -0.08, lidR: 0.2, squint: 0.15, curve: -2.2, mouthX: 7, mouthW: -3, pitch: -0.3, hy: -2, rot: -4, yaw: -0.06 }],
+    [1450, { browAsym: 22, brow: 5, browTilt: 7, browTiltL: -4, lid: -0.08, lidR: 0.22, squint: 0.15, curve: -2.2, mouthX: 7.5, mouthW: -3, pitch: -0.3, hy: -2, rot: -5, yaw: -0.06 }],
     [1850, {}],
   ],
   // "I like that": big open smile, smiling eyes, brows lift, one nod
@@ -311,7 +314,7 @@ function buildInvestor(svg, id, defs) {
   const mouthClip = el('clipPath', { id: mouthClipId }, defs);
   const mouthClipPath = el('path', {}, mouthClip);
   const mouthInner = el('path', { fill: '#5c1f22' }, feat);
-  const teeth = el('rect', { fill: '#fbf7f0', 'clip-path': `url(#${mouthClipId})` }, feat);
+  const teeth = el('path', { fill: '#fbf7f0', 'clip-path': `url(#${mouthClipId})` }, feat);
   const tongue = el('ellipse', { fill: '#c2585a', 'clip-path': `url(#${mouthClipId})` }, feat);
   if (L.beard) el('path', { d: `M-27 ${MOUTH_Y - 8} Q0 ${MOUTH_Y - 21} 27 ${MOUTH_Y - 8} Q0 ${MOUTH_Y - 13} -27 ${MOUTH_Y - 8} Z`, fill: L.beard }, feat);
   const lips = el('path', { stroke: '#6b2a25', 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, feat);
@@ -378,7 +381,7 @@ function drawDesk(svg) {
 
 // ---------------------------------------------------------------- animation engine
 const ease = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-const PARAMS = ['rot', 'hx', 'hy', 'pitch', 'yaw', 'brow', 'browTilt', 'browAsym', 'curve', 'open', 'mouthX',
+const PARAMS = ['rot', 'hx', 'hy', 'pitch', 'yaw', 'brow', 'browTilt', 'browAsym', 'browTiltL', 'curve', 'open', 'mouthX', 'mouthW', 'mouthSlant', 'lidR',
   'lid', 'squint', 'gx', 'gy', 'blush', 'lean'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -619,12 +622,13 @@ export class Panel {
     setAttr(P.hairFront, 'transform', `translate(${r1(yaw * 5)} ${r1(pitch * 3)})`);
 
     // eyes
-    const yU = r1(EYE_Y - EYE_RY + lid * EYE_RY * 2);
-    const bow = r1(4 * (1 - lid));
-    const lashOp = r1(clamp((lid - 0.06) * 6, 0, 1));
     const yL = r1(EYE_Y + EYE_RY - squint * 17);
     const squintCurve = r1(yL - 8 * squint);
     for (const e of P.eyes) {
+      const lidE = e.cx > 0 ? clamp(lid + d.lidR, 0, 1) : lid;
+      const yU = r1(EYE_Y - EYE_RY + lidE * EYE_RY * 2);
+      const bow = r1(4 * (1 - lidE));
+      const lashOp = r1(clamp((lidE - 0.06) * 6, 0, 1));
       const px = r1(e.cx + gx * 6.5), py = r1(EYE_Y + gy * 6);
       setAttr(e.pupil, 'cx', px); setAttr(e.pupil, 'cy', py);
       setAttr(e.glint, 'cx', r1(px + 3)); setAttr(e.glint, 'cy', r1(py - 4));
@@ -637,27 +641,33 @@ export class Panel {
     P.brows.forEach((b, i) => {
       const side = i === 0 ? -1 : 1;
       const extra = side === -1 ? d.browAsym : 0;
-      setAttr(b, 'transform', `translate(${side * EYE_DX} ${r1(BROW_Y + d.brow - extra)}) rotate(${r1(-side * d.browTilt)})`);
+      const tilt = d.browTilt + (side === -1 ? d.browTiltL : 0);
+      setAttr(b, 'transform', `translate(${side * EYE_DX} ${r1(BROW_Y + d.brow - extra)}) rotate(${r1(-side * tilt)})`);
     });
 
     // mouth
     const mx = r1(d.mouthX);
-    const w = r1(21 + Math.max(0, curve) * 0.75 - Math.max(0, -curve) * 0.15 - open * 0.12);
+    const w = r1(21 + Math.max(0, curve) * 0.75 - Math.max(0, -curve) * 0.15 - open * 0.12 + d.mouthW);
+    const sl = d.mouthSlant;
+    // sm = how much of a real smile (0..1). An open smile is D-shaped: the upper lip flattens and the lower lip
+    // drops, so there is room for a row of upper teeth that follows the lip curve.
+    const sm = clamp((curve - 3) / 10, 0, 1);
     const cornerY = r1(MOUTH_Y - curve * 0.45);
-    const ctrlU = r1(MOUTH_Y + curve * 0.95);
-    const ctrlL = r1(ctrlU + open * 2.3 + Math.max(0, curve) * 0.3);
-    const upper = `M${r1(mx - w)} ${cornerY} Q${mx} ${ctrlU} ${r1(mx + w)} ${cornerY}`;
+    const ctrlU = r1(MOUTH_Y + curve * 0.95 * (1 - 0.5 * sm));
+    const ctrlL = r1(ctrlU + open * 2.3 + Math.max(0, curve) * 0.3 + sm * open * 1.4);
+    const yLc = r1(cornerY - sl), yRc = r1(cornerY + sl); // left / right corner
+    const upper = `M${r1(mx - w)} ${yLc} Q${mx} ${ctrlU} ${r1(mx + w)} ${yRc}`;
     if (open > 1.2) {
-      const inner = `${upper} Q${mx} ${ctrlL} ${r1(mx - w)} ${cornerY} Z`;
+      const inner = `${upper} Q${mx} ${ctrlL} ${r1(mx - w)} ${yLc} Z`;
       setAttr(P.mouthInner, 'd', inner);
       setAttr(P.mouthClipPath, 'd', inner);
       setAttr(P.lips, 'd', inner);
+      setAttr(P.lips, 'stroke-width', 3.6);
       setAttr(P.mouthInner, 'opacity', 1);
       if (curve > 4) {
-        const mid = (cornerY + ctrlU) / 2;
-        const th2 = Math.min(open * 0.6, 8);
-        setAttr(P.teeth, 'x', r1(mx - w)); setAttr(P.teeth, 'y', r1(Math.min(cornerY, ctrlU) - 12));
-        setAttr(P.teeth, 'width', r1(w * 2)); setAttr(P.teeth, 'height', r1(Math.max(0, mid + th2 - Math.min(cornerY, ctrlU) + 12)));
+        // upper teeth: a band hugging the upper lip, thickest in the middle and tapering into the corners
+        const th = (ctrlL - ctrlU) * 0.5 * 0.55;
+        setAttr(P.teeth, 'd', `${upper} Q${mx} ${r1(ctrlU + th * 2)} ${r1(mx - w)} ${yLc} Z`);
         setAttr(P.teeth, 'opacity', 1);
       } else setAttr(P.teeth, 'opacity', 0);
       if (open > 4) {
@@ -668,6 +678,7 @@ export class Panel {
       } else setAttr(P.tongue, 'opacity', 0);
     } else {
       setAttr(P.lips, 'd', upper);
+      setAttr(P.lips, 'stroke-width', 5);
       setAttr(P.mouthInner, 'opacity', 0);
       setAttr(P.teeth, 'opacity', 0);
       setAttr(P.tongue, 'opacity', 0);

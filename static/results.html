@@ -20,9 +20,10 @@
       <div class="seg" role="group" aria-label="Source">
         <button type="button" data-src="all" aria-pressed="true">All answers</button>
         <button type="button" data-src="phase1" aria-pressed="false">Cue check</button>
-        <button type="button" data-src="replay" aria-pressed="false">Replay</button>
+        <button type="button" data-src="replay" aria-pressed="false">After-pitch replay</button>
       </div>
     </div>
+    <p class="muted" id="src-note" style="margin:0 0 6px"></p>
     <p class="faint" style="margin-bottom:12px">Rows are the face shown, columns what participants picked. Green is the intended meaning, red another meaning, amber "not sure", neutral "something else".</p>
     <div class="panel-box" style="overflow:auto"><table class="data heat" id="matrix"></table></div>
   </section>
@@ -110,10 +111,19 @@ $('stats').innerHTML = [
 ].map(([v, l]) => `<div class="stat"><b>${v}</b><span class="faint">${l}</span></div>`).join('');
 
 let src = 'all';
+// Where the answers come from: the 8-clip cue check (Phase 1), or the 5 moments replayed right after a pitch
+const SRC_INFO = {
+  all: { label: 'All answers', note: 'Both sources together.', empty: 'No answers yet. Run a cue check or a full pilot first.' },
+  phase1: { label: 'Cue check', note: 'Phase 1: the 8 short clips, where a participant names what each face means.', empty: 'No cue check answers yet. Start one from the study hub with the Cue check (Phase 1) tab.' },
+  replay: { label: 'After-pitch replay', note: 'Full pilot: the 5 reactions from their own pitch, replayed right after the verdicts.', empty: 'No after-pitch replay answers yet. They come from finishing a full pilot.' },
+};
+const srcCount = k => answers.filter(a => k === 'all' || a.source === k).length;
+document.querySelectorAll('.seg button').forEach(b => { b.textContent = `${SRC_INFO[b.dataset.src].label} (${srcCount(b.dataset.src)})`; });
 function drawMatrix() {
   const rows = answers.filter(a => src === 'all' || a.source === src);
+  $('src-note').textContent = SRC_INFO[src].note;
   if (!rows.length) {
-    $('matrix').innerHTML = '<tr><td class="faint">No answers yet. Run a cue check or a pilot session first.</td></tr>';
+    $('matrix').innerHTML = `<tr><td class="faint">${SRC_INFO[src].empty}</td></tr>`;
     return;
   }
   let html = `<tr><th>Face shown</th>${COLS.map(([, t]) => `<th class="col-cue">${esc(t)}</th>`).join('')}<th class="num">Clear</th></tr>`;
