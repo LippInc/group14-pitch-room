@@ -2,174 +2,153 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cue check - The Pitch Room</title>
+<title>Face Check - The Pitch Room</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<main>
-  <header id="topbar"></header>
-
-  <section id="setup" class="panel-box narrow" style="margin-top:10px">
-    <h1 style="font-size:36px;margin-bottom:10px">Cue check</h1>
-    <p class="muted">You will watch 8 short clips (about 90 seconds). A founder says one line and one investor reacts. Tap what you think the investor was thinking — there are no right or wrong answers.</p>
-    <div class="row" style="margin-top:20px">
-      <label class="field" id="pid-field">Participant ID <input id="pid" value="C01" autocomplete="off" style="width:120px;font-weight:750"></label>
-      <span class="spacer" id="setup-spacer"></span>
-      <button class="primary big" id="start">Start clip 1 of 8</button>
+<body class="studio-page">
+<div class="studio-shell">
+  <!-- LEFT: UNTOUCHED DEEP SLATE INVESTOR STAGE -->
+  <section class="studio-stage">
+    <div class="studio-top">
+      <header id="topbar"></header>
     </div>
+    <div class="stage-wrap" id="stage"></div>
   </section>
 
-  <section id="run" class="hidden">
-    <div class="prog-head">
-      <span class="prog-count" id="count">Clip 1 of 8</span>
-      <div class="row" style="gap:8px">
-        <span class="faint" id="hint">Watch the investor.</span>
-        <button type="button" id="back" class="ghost sm hidden">Previous</button>
-        <button type="button" id="replay" class="ghost sm">Play again</button>
+  <!-- RIGHT: UNIFIED FACE CHECK COLUMN -->
+  <aside class="studio-col">
+    <!-- 1. START (1-tap launch so browser audio unlocks cleanly) -->
+    <section id="setup" class="col-view">
+      <div class="col-body done-center" style="align-items:flex-start;text-align:left">
+        <span class="phase-pill-tag">8 clips · ~3m</span>
+        <h1 class="col-title" style="margin-top:8px">Face Check</h1>
+        <p class="col-sub" style="margin-bottom:14px">Watch the investor’s face. First say or type what you think. Then choose the closest meaning.</p>
+        <div class="id-card" id="pid-field" style="width:100%">
+          <label for="pid">Participant ID</label>
+          <input id="pid" value="C01" autocomplete="off" maxlength="12">
+        </div>
+        <label id="consent-field" class="study-notice">
+          <input type="checkbox" id="clip-consent"> I confirm informed consent for this participant. The app saves responses and transcribes spoken answers.
+        </label>
+        <p id="load-error" role="alert"></p>
       </div>
-    </div>
-    <div class="prog-track"><div class="prog-fill" id="prog" style="width:12%"></div></div>
-    <div class="run-grid">
-      <div>
-        <div class="stage" id="stage"></div>
-        <div class="desk"><div class="caption" id="caption"></div></div>
+      <div class="col-foot">
+        <button class="primary big full" id="start">
+          <svg class="cta-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+          <span>Start Face Check</span>
+        </button>
       </div>
-      <div class="panel-box answer-box" id="answer"></div>
-    </div>
-  </section>
+    </section>
 
-  <section id="done" class="panel-box narrow hidden" style="margin-top:10px">
-    <div class="done-check" aria-hidden="true">✓</div>
-    <h1 style="font-size:34px;margin-bottom:10px">All done, thank you!</h1>
-    <p class="muted" id="done-note">Your answers are saved.</p>
-    <div class="row" id="done-actions" style="margin-top:16px">
-      <a class="btn primary" id="done-back" href="test.html">Back to study hub</a>
-      <button type="button" id="csv" class="ghost">Download CSV</button>
-    </div>
-    <div class="quiet-return hidden" id="done-quiet">
-      <span class="faint">You can hand the laptop back to the researcher.</span>
-      <a id="done-quiet-link" href="test.html">Researcher: study hub</a>
-    </div>
-  </section>
-</main>
+    <!-- 2. RUNNING CLIPS -->
+    <section id="run" class="col-view hidden">
+      <div class="col-body">
+        <div class="step-pip-row">
+          <div id="clip-pips"></div>
+          <button type="button" class="ghost sm icon-pill" id="replay">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Replay</span>
+          </button>
+        </div>
+
+        <div class="moment-quote visual">
+          <span class="mq-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </span>
+          <span class="mq-text" id="clip-line"></span>
+        </div>
+
+        <div id="answer" class="replay-answer-wrap"></div>
+      </div>
+      <div class="col-foot" id="clip-foot"></div>
+    </section>
+
+    <!-- 3. ALL DONE -->
+    <section id="done" class="col-view hidden">
+      <div class="col-body done-center">
+        <div class="done-check" aria-hidden="true">✓</div>
+        <h2 class="col-title">All done!</h2>
+        <div class="handoff-grid">
+          <div class="handoff-tile">
+            <span class="handoff-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+            </span>
+            <b>Take off headset</b>
+          </div>
+          <div class="handoff-tile">
+            <span class="handoff-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M2 20h20"/></svg>
+            </span>
+            <b>Hand laptop back</b>
+          </div>
+        </div>
+      </div>
+      <div class="col-foot end-actions">
+        <div class="row" id="done-actions" style="gap:8px;flex-wrap:nowrap">
+          <a class="btn primary big" style="flex:1;justify-content:center" id="done-back" href="test.html">Back to Start</a>
+          <button type="button" id="csv" class="ghost">CSV</button>
+        </div>
+        <div class="quiet-return hidden" id="done-quiet">
+          <span class="faint" id="done-saved-tag">Saved</span>
+          <a id="done-quiet-link" href="test.html">Researcher → Hub</a>
+        </div>
+      </div>
+    </section>
+  </aside>
+</div>
 <script type="module">
-import { Panel, INVESTOR_INFO } from './investors.js';
+import { Panel } from './investors.js';
 import { CLIPS } from './content.js';
-import { say, fetchSpeech, makeLogger, downloadCSV, sleep, shuffle, showCaption, renderTopbar, params, answerCard, showWatchingCard, autoCode } from './common.js';
-
-renderTopbar('test.html');
+import { makeLogger, downloadCSV, shuffle, renderTopbar, params, reviewReactions } from './common.js';
+import { takeChecks, savedRun, validPid } from './records.js';
+renderTopbar('clips.html');
 const $ = id => document.getElementById(id);
 const fromTest = params().get('from') === 'test';
 if (params().get('p')) $('pid').value = params().get('p');
-if (fromTest && params().get('p')) {
-  $('pid-field').classList.add('hidden');
-  $('setup-spacer').classList.add('hidden');
-  $('start').classList.add('full');
+if (fromTest && params().get('p')) $('pid-field').classList.add('hidden');
+const panel = new Panel($('stage'));
+panel.allLookAtUser();
+let rows = [];
+$('clip-consent').checked = takeChecks('clips.html');
+$('consent-field').hidden = $('clip-consent').checked;
+function updateGate() {
+  $('start').disabled = !$('clip-consent').checked || !validPid($('pid').value.trim());
 }
-
-let panel, order, log, pid, rows = [];
-const audioCache = new Map();
-
-function prefetchClip(c) {
-  if (!c) return null;
-  if (!audioCache.has(c.id)) audioCache.set(c.id, fetchSpeech('narrator', c.line));
-  return audioCache.get(c.id);
-}
+$('pid').oninput = () => {
+  $('consent-field').hidden = false;
+  $('clip-consent').checked = false;
+  updateGate();
+};
+$('clip-consent').onchange = updateGate;
+updateGate();
 
 $('start').onclick = async () => {
-  pid = $('pid').value.trim() || 'C00';
-  log = makeLogger(pid);
-  order = shuffle(CLIPS, pid);
-  rows = new Array(order.length).fill(null);
+  const pid = $('pid').value.trim();
+  $('start').disabled = true;
+  panel.ensureAudio();
+  let run;
+  try { run = await savedRun(pid, 'phase1_start'); }
+  catch (e) { $('load-error').textContent = e.message; updateGate(); return; }
+  const resume = run.length && !run.some(e => e.type === 'phase1_end');
+  const log = makeLogger(pid, resume ? run[0] : null);
+  const moments = resume ? run[0].order.map(id => CLIPS.find(c => c.id === id)) : shuffle(CLIPS, pid);
+  if (!resume) await log('phase1_start', { order: moments.map(c => c.id), consent_checked: true });
   $('setup').classList.add('hidden');
   $('run').classList.remove('hidden');
-  panel = new Panel($('stage'));
-  panel.ensureAudio();
-  prefetchClip(order[0]);
-  log('phase1_start', { order: order.map(c => c.id) });
-  runLoop();
-};
-
-async function play(c) {
-  $('replay').disabled = true;
-  $('back').disabled = true;
-  panel.reset();
-  showCaption($('caption'), 'narrator', '');
-  $('hint').textContent = `Watch ${INVESTOR_INFO[c.investor].name}.`;
-  panel.svg.querySelectorAll('.plate').forEach(p => p.classList.toggle('target', p.dataset.id === c.investor));
-  const prepared = prefetchClip(c);
-  await sleep(450);
-  await say(panel, 'narrator', c.line, $('caption'), prepared);
-  await sleep(400);
-  await panel.cue(c.investor, c.cue);
-  await sleep(220);
-  $('replay').disabled = false;
-  $('back').disabled = false;
-}
-
-async function runLoop() {
-  let i = 0;
-  while (i < order.length) {
-    const c = order[i];
-    if (order[i + 1]) prefetchClip(order[i + 1]);
-    $('count').textContent = `Clip ${i + 1} of ${order.length}`;
-    $('prog').style.width = `${Math.round(((i + 1) / order.length) * 100)}%`;
-    $('back').classList.toggle('hidden', i === 0);
-    showWatchingCard($('answer'), INVESTOR_INFO[c.investor].name);
-    $('replay').onclick = () => play(c);
-    await play(c);
-
-    const stepResult = await new Promise(resolve => {
-      $('back').onclick = () => resolve({ back: true });
-      answerCard($('answer'), {
-        who: INVESTOR_INFO[c.investor].name,
-        seed: pid,
-        allowVoice: true,
-      }).then(a => resolve({ back: false, answer: a }));
-    });
-
-    if (stepResult.back) {
-      i = Math.max(0, i - 1);
-      continue;
-    }
-    const a = stepResult.answer;
-    rows[i] = {
-      participant: pid,
-      position: i + 1,
-      clip: c.id,
-      investor: c.investor,
-      cue_intended: c.cue,
-      line: c.line,
-      choice: a.choice,
-      choice_text: a.choice_text,
-      own_words: a.own_words,
-      code_auto: autoCode(c.cue, a.choice),
-      code_A: '',
-      code_B: '',
-      code_final: '',
-    };
-    i++;
-  }
-
-  for (const row of rows) {
-    if (row) await log('phase1_answer', row);
-  }
-  await log('phase1_end');
+  rows = await reviewReactions({ panel, moments, pid, log, clips: true,
+    previous: resume ? run.filter(e => e.type === 'phase1_answer') : [] });
   $('run').classList.add('hidden');
   $('done').classList.remove('hidden');
-  $('done-note').textContent = `Saved all ${rows.length} clips for ${pid}.`;
-  const hubHref = `test.html?p=${encodeURIComponent(pid)}`;
-  $('done-back').href = hubHref;
-  $('done-quiet-link').href = hubHref;
+  $('done-saved-tag').textContent = `Saved · ${pid}`;
+  $('done-back').href = $('done-quiet-link').href = `test.html?p=${encodeURIComponent(pid)}`;
+  $('csv').onclick = () => downloadCSV(`cuecheck_${pid}.csv`, rows);
   if (fromTest) {
     $('done-actions').classList.add('hidden');
     $('done-quiet').classList.remove('hidden');
   }
-}
-
-$('csv').onclick = () => downloadCSV(`cuecheck_${pid}.csv`, rows.filter(Boolean));
+};
 </script>
 </body>
 </html>

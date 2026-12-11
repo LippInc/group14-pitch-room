@@ -2,19 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Study hub - The Pitch Room</title>
+<title>Start - The Pitch Room</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="hub-page">
 <div class="hub-shell">
-  <!-- LEFT: DEEP BROADCAST STUDIO WALL + PARTICIPANT SLATE + LIVE PANEL -->
+  <!-- LEFT: UNTOUCHED DEEP SLATE STUDIO WALL + PARTICIPANT SLATE + LIVE PANEL -->
   <aside class="hub-stage" aria-label="Participant slate and studio preview">
     <div class="hub-stage-top">
       <a class="brand" href="test.html">
         <svg viewBox="0 0 34 34" aria-hidden="true">
-          <rect x="1" y="1" width="32" height="32" rx="9" fill="#24375a"/>
+          <rect x="1" y="1" width="32" height="32" rx="9" fill="#142038"/>
           <circle cx="9.5" cy="15" r="4.1" fill="#7da3d9"/>
           <circle cx="17" cy="13.5" r="4.5" fill="#5ec4ac"/>
           <circle cx="24.5" cy="15" r="4.1" fill="#b49be8"/>
@@ -27,15 +27,15 @@
 
     <div class="hub-slate">
       <div>
-        <label class="hub-slate-label" for="pid">Participant on deck</label>
+        <label class="hub-slate-label" for="pid">Participant</label>
         <div class="hub-id-row">
           <input id="pid" class="hub-id-input" autocomplete="off" maxlength="12" aria-label="Participant ID">
-          <button type="button" class="hub-next-btn" id="btn-next-id">+ Next unused</button>
+          <button type="button" class="hub-next-btn" id="btn-next-id">+ New</button>
         </div>
       </div>
 
       <div class="hub-roster-wrap">
-        <span class="hub-slate-label" id="roster-label">Recorded sessions</span>
+        <span class="hub-slate-label" id="roster-label">Sessions</span>
         <div class="hub-roster" id="roster" role="list"></div>
       </div>
     </div>
@@ -43,77 +43,81 @@
     <div class="hub-preview" id="hub-stage" aria-hidden="true"></div>
   </aside>
 
-  <!-- RIGHT: CLEAN STUDIO CONTROL SHEET -->
+  <!-- RIGHT: CLEAN VISUAL-FIRST START SHEET -->
   <main class="hub-desk" style="max-width:none;margin:0;padding:0">
     <header class="hub-nav-bar">
-      <nav class="topnav" aria-label="Study pages">
-        <a href="test.html" aria-current="page">Run</a>
+      <nav class="topnav" aria-label="Main navigation">
+        <a href="test.html" aria-current="page">Start</a>
         <a href="results.html">Results</a>
-        <a href="index.html" class="sub-nav">Room</a>
-        <a href="lab.html" class="sub-nav">Cue lab</a>
+        <a href="lab.html" class="sub-nav">Test Faces</a>
       </nav>
     </header>
 
-    <div class="hub-desk-body">
-      <section class="hub-intro">
-        <h1>Run a session</h1>
-        <p>Pick a phase, confirm the setup, then hand over the laptop. The participant moves straight through without returning here.</p>
-      </section>
+    <div class="hub-desk-body compact-hub">
+      <div class="hub-title-row">
+        <h1>Start a session</h1>
+        <span class="hub-state-badge hidden" id="run-badge"></span>
+      </div>
 
-      <!-- WAI-ARIA APG Tabs for study phase -->
+      <!-- Phase 1 -> Phase 2 in logical order -->
       <section class="hub-section" aria-label="Study phase">
         <div class="phase-tabs" role="tablist" aria-label="Study phase">
-          <button type="button" class="phase-tab" role="tab" id="tab-pilot" data-mode="pilot" aria-selected="true" aria-controls="panel-run" tabindex="0">
-            <b>Full pilot</b>
-            <span>About 10 min. Pitch, 3 questions, 5 replays, wrap-up.</span>
+          <button type="button" class="phase-tab visual" role="tab" id="tab-cues" data-mode="cues" aria-selected="false" aria-controls="panel-steps" tabindex="-1">
+            <span class="phase-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </span>
+            <b>Face Check</b>
+            <span>8 clips · 3m</span>
           </button>
-          <button type="button" class="phase-tab" role="tab" id="tab-cues" data-mode="cues" aria-selected="false" aria-controls="panel-run" tabindex="-1">
-            <b>Cue check (Phase 1)</b>
-            <span>About 90 sec. 8 short clips, 1-tap meaning choice.</span>
+          <button type="button" class="phase-tab visual" role="tab" id="tab-pilot" data-mode="pilot" aria-selected="true" aria-controls="panel-steps" tabindex="0">
+            <span class="phase-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </span>
+            <b>Full Pitch</b>
+            <span>Pitch · 3 Qs · 15m</span>
           </button>
         </div>
       </section>
 
-      <!-- Run-of-show progress panel -->
-      <section class="hub-section" id="panel-run" role="tabpanel" aria-labelledby="tab-pilot">
-        <div class="hub-section-head">
-          <h2 id="task-title">Run of show for P02</h2>
-          <span id="task-status">Ready to start</span>
-        </div>
-        <ol class="stage-list" id="tasks"></ol>
-        <div class="run-delete-row hidden" id="run-delete-row">
-          <button type="button" class="ghost sm danger-link" id="btn-delete-run">Delete this run</button>
-        </div>
-      </section>
-
-      <!-- Prominent readiness gates (Full pilot only) -->
-      <section class="hub-section" id="pilot-checks">
-        <div class="hub-section-head">
-          <h2>Before handing over the laptop</h2>
-          <span>Checked skips the participant gate</span>
-        </div>
+      <!-- Consent applies to both study phases. -->
+      <section class="hub-section" id="pilot-checks" aria-label="Before starting">
+        <p class="study-notice">Confirm informed consent for this participant. Use a code instead of a name. Speech is transcribed, and the app saves text and responses. You can stop at any time.</p>
         <div class="ready-grid">
-          <button type="button" class="ready-tile" id="btn-consent" aria-pressed="false">
+          <button type="button" class="ready-tile visual" id="btn-consent" aria-pressed="false">
             <span class="ready-box" aria-hidden="true">✓</span>
-            <span>
-              <b>Consent form signed</b>
-              <span>Paper or verbal consent confirmed</span>
-            </span>
+            <b>Consent</b>
           </button>
-          <button type="button" class="ready-tile" id="btn-headset" aria-pressed="false">
+          <button type="button" class="ready-tile visual" id="btn-headset" aria-pressed="false">
             <span class="ready-box" aria-hidden="true">✓</span>
-            <span>
-              <b>Headset on and mic ready</b>
-              <span>Worn and plugged into this laptop</span>
-            </span>
+            <b>Headset</b>
           </button>
         </div>
       </section>
 
       <!-- Single dominant CTA -->
       <section class="hub-launch-block">
-        <a class="btn primary big full hub-launch-cta" id="go" href="#">Launch P02 full pilot</a>
-        <p class="hub-note" id="go-hint"><b>Researcher reminder:</b> don't tell participants what the faces mean. Sit beside them and note any hesitation or mishearing.</p>
+        <a class="btn primary big full hub-launch-cta" id="go" href="#">
+          <svg class="cta-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+          <span id="go-label">Start P02</span>
+        </a>
+        <p class="hub-warn hidden" id="go-warn"></p>
+
+        <div class="hub-quiet-row">
+          <span class="no-hint-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M9 15h6"/></svg>
+            No face hints
+          </span>
+          <div class="row" style="gap:10px">
+            <button type="button" class="ghost sm danger-link hidden" id="btn-delete-run">Delete run</button>
+            <a class="text-toggle" id="observe" target="_blank" rel="noopener">Observer notes ↗</a>
+            <button type="button" class="text-toggle" id="btn-steps" aria-expanded="false" aria-controls="panel-steps">Steps ▾</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quiet collapsible recovery drawer (hidden by default) -->
+      <section class="hub-steps-drawer hidden" id="panel-steps" role="tabpanel" aria-labelledby="tab-pilot">
+        <ol class="stage-list compact" id="tasks"></ol>
       </section>
     </div>
   </main>
@@ -123,17 +127,18 @@
 <dialog class="confirm-dialog" id="delete-dialog" aria-labelledby="delete-title">
   <form method="dialog">
     <h2 id="delete-title">Delete run P01?</h2>
-    <p id="delete-body">All recorded answers for P01 disappear from the roster and from Results. The ID can then be used again.</p>
-    <p class="faint" id="delete-note">A backup copy is kept in <code>logs/deleted/</code> in case you need it back.</p>
+    <p id="delete-body">Recorded answers for P01 will be removed from Results and the ID will become free again.</p>
+    <p class="faint">A backup copy is kept in <code>logs/deleted/</code>.</p>
     <p class="notice error hidden" id="delete-error"></p>
     <div class="confirm-actions">
       <button type="submit" value="cancel" class="ghost" id="btn-delete-cancel" autofocus>Cancel</button>
-      <button type="submit" value="delete" class="danger" id="btn-delete-confirm">Delete run</button>
+      <button type="submit" value="delete" class="danger" id="btn-delete-confirm">Delete</button>
     </div>
   </form>
 </dialog>
 
 <script type="module">
+import { grantChecks, lastRun, validPid } from './records.js';
 import { Panel } from './investors.js';
 import { api, getStatus, params } from './common.js';
 
@@ -142,36 +147,52 @@ const show = (id, on) => $(id).classList.toggle('hidden', !on);
 
 const STEPS = {
   pilot: [
-    { id: 'session', page: 'index.html', title: 'Pitch, Q&A, and verdicts', note: 'Pick & prep startup, 2-min pitch, 3 questions, verdicts.', doneEvent: 'session_end' },
-    { id: 'replay', page: 'replay.html', title: '5-moment replay', note: 'Plays automatically right after verdicts inside the room.', doneEvent: 'replay_end' },
-    { id: 'survey', page: 'survey.html', title: 'Quick wrap-up', note: 'Turn-taking, Godspeed ratings, and 10-item SUS.', doneEvent: 'survey_end' },
+    { id: 'session', page: 'index.html', title: 'Pitch, 3 questions & decisions', doneEvent: 'session_end' },
+    { id: 'replay', page: 'replay.html', title: 'Review reactions', doneEvent: 'replay_end' },
+    { id: 'survey', page: 'survey.html', title: 'Interview & survey', doneEvent: 'survey_end' },
   ],
   cues: [
-    { id: 'clips', page: 'clips.html', title: 'Cue check (8 clips)', note: 'One founder line, one investor cue, 1-tap meaning choice.', doneEvent: 'phase1_end' },
+    { id: 'clips', page: 'clips.html', title: '8-clip face check', doneEvent: 'phase1_end' },
   ],
 };
 
-// Mount the live miniature investor panel on the studio wall
+// Mount the live untouched investor panel on the studio wall
 const previewPanel = new Panel($('hub-stage'));
 previewPanel.allLookAtUser();
 
 // Live backend mode pill
+let recordMode;
 getStatus().then(st => {
+  recordMode = st.fake ? 'practice' : 'study';
+  if (st.records_version !== 2) {
+    $('mode-pill').textContent = 'Check server connection';
+    recordMode = null;
+    return;
+  }
+  refresh();
   const pill = $('mode-pill');
   const voice = { openai: 'OpenAI voices', kokoro: 'Kokoro voices', browser: 'browser voices' }[st.tts] || 'browser voices';
   if (st.fake) {
     pill.textContent = 'Practice mode';
     pill.classList.add('practice');
-    pill.title = 'No OpenAI calls: speech is not transcribed and cues are random.';
+    pill.title = 'No OpenAI calls: placeholder transcripts and random cues.';
   } else {
-    pill.textContent = 'OpenAI live';
+    pill.textContent = 'Study mode';
+    document.querySelector('.study-notice').textContent += ' OpenAI processes speech and text.';
     pill.title = `Cues: ${st.llm}, STT: ${st.stt}, Voice: ${voice}.`;
   }
 });
 
 let mode = localStorage.getItem('pr-mode') || 'pilot';
+let checkedId = '';
+function resetChecks() {
+  consentReady = headsetReady = false;
+  for (const id of ['btn-consent', 'btn-headset']) $(id).setAttribute('aria-pressed', 'false');
+}
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 let consentReady = false;
 let headsetReady = false;
+let stepsOpen = false;
 let knownLogs = [];
 const logCache = new Map();
 
@@ -189,12 +210,14 @@ function nextUnusedId(forMode) {
   return `${prefix}${pad2(max + 1)}`;
 }
 
-// Initial state
-$('pid').value = params().get('p') || localStorage.getItem('pr-pid') || 'P01';
+// Initial state: if no ?p= given, default to stored ID (and after roster loads, jump to next unused if none stored)
+const paramPid = params().get('p');
+$('pid').value = paramPid || localStorage.getItem('pr-pid') || 'P01';
 mode = modeFor($('pid').value) || mode;
 
 const tabs = [...document.querySelectorAll('.phase-tab')];
 function selectMode(nextMode, { adjustId = false } = {}) {
+  if (mode !== nextMode) resetChecks();
   mode = nextMode;
   localStorage.setItem('pr-mode', mode);
   tabs.forEach(t => {
@@ -202,8 +225,7 @@ function selectMode(nextMode, { adjustId = false } = {}) {
     t.setAttribute('aria-selected', String(active));
     t.tabIndex = active ? 0 : -1;
   });
-  $('panel-run').setAttribute('aria-labelledby', mode === 'pilot' ? 'tab-pilot' : 'tab-cues');
-  // Subtle stage response to selected phase
+  $('panel-steps').setAttribute('aria-labelledby', mode === 'pilot' ? 'tab-pilot' : 'tab-cues');
   previewPanel.svg.querySelectorAll('.plate').forEach(p => {
     p.classList.toggle('target', mode === 'cues' && p.dataset.id === 'numbers');
   });
@@ -215,7 +237,7 @@ function selectMode(nextMode, { adjustId = false } = {}) {
   refresh();
 }
 
-// WAI-ARIA APG Tabs keyboard navigation (ArrowLeft, ArrowRight, Home, End)
+// WAI-ARIA APG Tabs keyboard navigation
 tabs.forEach((tab, idx) => {
   tab.onclick = () => selectMode(tab.dataset.mode, { adjustId: true });
   tab.onkeydown = e => {
@@ -244,22 +266,27 @@ $('btn-headset').onclick = () => {
 };
 $('btn-next-id').onclick = () => {
   $('pid').value = nextUnusedId(mode);
+  resetChecks();
   $('pid').focus();
   refresh();
 };
 
+$('btn-steps').onclick = () => {
+  stepsOpen = !stepsOpen;
+  show('panel-steps', stepsOpen);
+  $('btn-steps').setAttribute('aria-expanded', String(stepsOpen));
+  $('btn-steps').textContent = stepsOpen ? 'Steps ▴' : 'Steps ▾';
+};
+
 $('pid').oninput = () => {
-  clearTimeout(window.__t);
-  window.__t = setTimeout(() => {
-    const m = modeFor($('pid').value.trim());
-    if (m && m !== mode) selectMode(m);
-    else refresh();
-  }, 220);
+  resetChecks();
+  const m = modeFor($('pid').value.trim());
+  if (m && m !== mode) selectMode(m);
+  else refresh();
 };
 
 function link(s, pid) {
-  const ready = mode === 'pilot' && consentReady && headsetReady ? '&ready=1' : '';
-  return `${s.page}?p=${encodeURIComponent(pid)}&from=test${ready}`;
+  return `${s.page}?p=${encodeURIComponent(pid)}&from=test`;
 }
 
 async function fetchLog(pid) {
@@ -287,23 +314,18 @@ function renderRoster() {
   const activePid = $('pid').value.trim() || 'P01';
   const box = $('roster');
   if (!knownLogs.length) {
-    $('roster-label').textContent = 'Recorded sessions';
-    box.innerHTML = `<span class="hub-slate-label" style="opacity:.6">No sessions logged yet.</span>`;
+    $('roster-label').textContent = 'Sessions';
+    box.innerHTML = `<span class="hub-slate-label" style="opacity:.58">None yet</span>`;
     return;
   }
-  $('roster-label').textContent = `Recorded sessions (${knownLogs.length})`;
+  $('roster-label').textContent = `Sessions (${knownLogs.length})`;
   box.innerHTML = knownLogs.map(id => {
     const ev = logCache.get(id) || [];
-    const types = new Set(ev.map(e => e.type));
-    const done = types.has('survey_end') || types.has('phase1_end');
-    const state = types.has('survey_end') ? 'done'
-      : types.has('phase1_end') ? 'done'
-      : types.has('session_end') ? 'replay'
-      : 'started';
+    const latest = ev.findLast(e => ['session_start', 'phase1_start'].includes(e.type));
+    const done = ev.some(e => e.run_id === latest?.run_id && ['survey_end', 'phase1_end'].includes(e.type));
     return `<button type="button" class="roster-chip${done ? ' is-done' : ''}" data-pid="${id}" aria-current="${id === activePid}">
       <span class="r-mark" aria-hidden="true">${done ? '✓' : '○'}</span>
       <span>${id}</span>
-      <span class="r-state">${state}</span>
     </button>`;
   }).join('');
   box.querySelectorAll('.roster-chip').forEach(b => {
@@ -318,79 +340,117 @@ function renderRoster() {
 
 let refreshN = 0;
 async function refresh() {
-  const pid = $('pid').value.trim() || 'P01';
+  const pid = $('pid').value.trim();
+  if (checkedId !== pid) { resetChecks(); checkedId = pid; }
   const my = ++refreshN;
+  $('go').classList.add('is-locked');
+  $('go').setAttribute('aria-disabled', 'true');
+  $('tasks').replaceChildren();
+  $('observe').href = `results.html?p=${encodeURIComponent(pid)}&observe=1`;
+  if (!validPid(pid) || !recordMode) {
+    $('go-label').textContent = recordMode ? 'Enter a participant ID without spaces' : 'Checking server…';
+    show('btn-delete-run', false);
+    return;
+  }
   localStorage.setItem('pr-pid', pid);
-  $('pilot-checks').classList.toggle('hidden', mode !== 'pilot');
-  $('task-title').textContent = `Run of show for ${pid}`;
   renderRoster();
 
-  const events = await fetchLog(pid);
+  const events = lastRun(await fetchLog(pid), mode === 'pilot' ? 'session_start' : 'phase1_start');
   if (my !== refreshN) return;
   const types = new Set(events.map(e => e.type));
+  if (events.some(e => e.type === 'session_end' && !e.pitch_presented)) types.delete('session_end');
+  if (types.has('session_end') && !events.some(e => ['pitch_cues','pause_nod','qa_cues'].includes(e.type)
+      && e.line && Object.values(e.cues || {}).some(c => ['nod','smile','tilt','frown'].includes(c)))) types.add('replay_end');
   const steps = STEPS[mode];
   const doneCount = steps.filter(s => types.has(s.doneEvent)).length;
   const next = steps.find(s => !types.has(s.doneEvent));
+  const isFinished = doneCount === steps.length;
+  const hasData = knownLogs.includes(pid);
 
-  show('run-delete-row', knownLogs.includes(pid));
+  const starting = ['session','clips'].includes(next?.id);
+  show('pilot-checks', starting);
+  show('btn-headset', mode === 'pilot');
+  $('pilot-checks').classList.toggle('consent-only', mode === 'cues');
+  show('btn-delete-run', hasData);
 
-  $('task-status').textContent = doneCount === 0
-    ? 'Ready to start'
-    : doneCount === steps.length
-      ? 'All steps saved'
-      : `${doneCount} of ${steps.length} complete`;
+  const badge = $('run-badge');
+  if (isFinished) {
+    badge.textContent = `${pid} · Done ✓`;
+    badge.className = 'hub-state-badge done';
+  } else if (doneCount > 0) {
+    badge.textContent = `${pid} · ${doneCount}/${steps.length}`;
+    badge.className = 'hub-state-badge';
+  } else {
+    badge.className = 'hub-state-badge hidden';
+  }
 
   $('tasks').innerHTML = steps.map((s, i) => {
     const done = types.has(s.doneEvent);
     return `<li class="stage-row ${done ? 'done' : s === next ? 'next' : ''}">
       <span class="stage-num">${done ? '✓' : i + 1}</span>
-      <div><b>${s.title}</b><small>${s.note}</small></div>
-      <a href="${link(s, pid)}">${done ? 'Run again' : 'Open alone'}</a>
+      <div><b>${s.title}</b></div>
+      <a href="${link(s, pid)}">${done ? 'Redo' : 'Open'}</a>
     </li>`;
   }).join('');
 
   const go = $('go');
+  const goLabel = $('go-label');
+  const needsChecks = starting && !(consentReady && (headsetReady || mode === 'cues'));
+
+  go.classList.toggle('is-locked', needsChecks);
+  go.setAttribute('aria-disabled', String(needsChecks));
+
   if (next) {
-    go.href = link(next, pid);
-    if (mode === 'pilot' && next.id === 'session') {
-      go.textContent = `Launch ${pid} full pilot`;
-    } else if (mode === 'cues') {
-      go.textContent = `Launch ${pid} cue check`;
+    go.href = needsChecks ? '#pilot-checks' : link(next, pid);
+    if (needsChecks) {
+      goLabel.textContent = mode === 'pilot' ? 'Tick Consent & Headset' : 'Confirm consent';
+    } else if (next.id === 'session' || next.id === 'clips') {
+      goLabel.textContent = next.id === 'clips' && events.length ? `Resume ${pid}` : `Start ${pid}`;
     } else {
-      go.textContent = `Resume ${pid}: ${next.title}`;
+      goLabel.textContent = `Resume ${pid}`;
     }
   } else {
-    go.href = 'results.html';
-    go.textContent = `View results for ${pid}`;
+    go.href = `results.html?p=${encodeURIComponent(pid)}`;
+    goLabel.textContent = `View ${pid} results →`;
   }
-  const hint = $('go-hint');
-  hint.replaceChildren();
-  if (knownLogs.includes(pid)) {
-    const b1 = document.createElement('b'); b1.textContent = 'Heads up:';
-    const b2 = document.createElement('b'); b2.textContent = '+ Next unused';
-    hint.append(b1, ` ${pid} already has recorded data. Click `, b2, ' for a new participant, or delete this run first if it was a test.');
+
+  const warn = $('go-warn');
+  if (hasData && next) {
+    warn.textContent = `${pid} already has partial data — click + New for a fresh participant.`;
+    show('go-warn', true);
   } else {
-    const b = document.createElement('b'); b.textContent = 'Researcher reminder:';
-    hint.append(b, " don't tell participants what the faces mean. Sit beside them and note any hesitation or mishearing.");
+    show('go-warn', false);
   }
 }
 
-// Delete a recorded run (e.g. a test run), after a confirmation popup
+$('go').addEventListener('click', e => {
+  if (!$('go').classList.contains('is-locked') && !$('pilot-checks').classList.contains('hidden')) {
+    grantChecks(checkedId, mode === 'pilot' ? 'index.html' : 'clips.html');
+  }
+  if ($('go').classList.contains('is-locked')) {
+    e.preventDefault();
+    $('pilot-checks').classList.remove('nudge');
+    void $('pilot-checks').offsetWidth;
+    $('pilot-checks').classList.add('nudge');
+  }
+});
+
+// Delete a recorded run safely (moves to logs/deleted/)
 $('btn-delete-run').onclick = () => {
   const pid = $('pid').value.trim();
   if (!knownLogs.includes(pid)) return;
   $('delete-title').textContent = `Delete run ${pid}?`;
-  $('delete-body').textContent = `All recorded answers for ${pid} disappear from the roster and from Results. The ID ${pid} can then be used again.`;
+  $('delete-body').textContent = `All ${recordMode} attempts and notes for ${pid} will be removed from Results. The ID can then be reused.`;
   show('delete-error', false);
   $('delete-dialog').dataset.pid = pid;
-  $('delete-dialog').returnValue = ''; // Esc keeps the old returnValue, so clear it: only the Delete button may delete
+  $('delete-dialog').returnValue = '';
   $('delete-dialog').showModal();
 };
 $('delete-dialog').addEventListener('close', async () => {
   const dlg = $('delete-dialog');
   if (dlg.returnValue !== 'delete') return;
   const pid = dlg.dataset.pid;
-  const r = await fetch(`/api/log/${encodeURIComponent(pid)}`, { method: 'DELETE' }).catch(() => null);
+  const r = await fetch(`/api/log/${encodeURIComponent(pid)}?mode=${recordMode}`, { method: 'DELETE' }).catch(() => null);
   if (!r || !r.ok) {
     $('delete-error').textContent = `Could not delete ${pid}. Is python server.py still running?`;
     show('delete-error', true);
@@ -404,7 +464,17 @@ $('delete-dialog').addEventListener('close', async () => {
 });
 
 selectMode(mode);
-loadRoster().then(refresh);
+loadRoster().then(() => {
+  // If user opened fresh without ?p= and the stored ID is already finished, gently advance to next unused ID
+  if (!paramPid && knownLogs.includes($('pid').value.trim())) {
+    const ev = logCache.get($('pid').value.trim()) || [];
+    const types = new Set(lastRun(ev, mode === 'pilot' ? 'session_start' : 'phase1_start').map(e => e.type));
+    if (types.has('survey_end') || types.has('phase1_end')) {
+      $('pid').value = nextUnusedId(mode);
+    }
+  }
+  refresh();
+});
 </script>
 </body>
 </html>

@@ -6,156 +6,184 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="live.css">
 </head>
 <body class="studio-page">
 <div class="studio-shell">
-  <!-- LEFT: DEEP SLATE INVESTOR STAGE -->
-  <section class="studio-stage dim" id="studio-stage">
+  <!-- LEFT: UNTOUCHED DEEP SLATE INVESTOR STAGE -->
+  <section class="studio-stage" id="studio-stage">
     <div class="studio-top">
       <header id="topbar"></header>
-      <div class="studio-meta">
-        <span class="timer hidden" id="pitch-timer">0:00 / 2:00</span>
-      </div>
     </div>
     <div class="stage-wrap" id="stage"></div>
   </section>
 
-  <!-- RIGHT: DAYLIGHT EDITORIAL CONTINUOUS COLUMN -->
+  <!-- RIGHT: VISUAL-FIRST DAYLIGHT EDITORIAL COLUMN -->
   <aside class="studio-col">
-    <!-- 1. CHECK-IN / WELCOME -->
-    <section id="v-checkin" class="col-view">
+    <!-- 1. DIRECT-ENTRY CHECK-IN (only shown without verified Hub checks) -->
+    <section id="v-checkin" class="col-view hidden">
       <div class="col-body">
-        <h1 class="col-title" id="checkin-title">Session check-in</h1>
-        <p class="col-sub" id="checkin-sub">Confirm these before starting.</p>
-
-        <div id="checkin-admin">
-          <div class="id-card">
-            <label for="pid">Participant ID</label>
-            <input id="pid" value="P01" autocomplete="off" maxlength="12">
-          </div>
-
-          <div class="gate-list">
-            <button type="button" class="gate-card" id="gate-consent" aria-pressed="false">
-              <span class="gate-check" aria-hidden="true">✓</span>
-              <span class="gate-copy">
-                <b>Consent form signed</b>
-                <span>Signed before starting the session.</span>
-              </span>
-            </button>
-            <button type="button" class="gate-card" id="gate-headset" aria-pressed="false">
-              <span class="gate-check" aria-hidden="true">✓</span>
-              <span class="gate-copy">
-                <b>Headset on and mic ready</b>
-                <span>Headset worn and microphone connected.</span>
-              </span>
-            </button>
-          </div>
+        <h1 class="col-title">Session check-in</h1>
+        <div class="id-card" style="margin-top:16px">
+          <label for="pid">Participant ID</label>
+          <input id="pid" value="P01" autocomplete="off" maxlength="12">
         </div>
-
-        <div id="checkin-welcome" class="hidden">
-          <div class="chat-feed">
-            <div class="chat-msg" style="--c:#315c9a"><b>Mr. Hale</b>Welcome in. I focus on risks, competition, and the team.</div>
-            <div class="chat-msg" style="--c:#1f7a65"><b>Ms. Okafor</b>I look at the numbers and growth. Take a moment to pick a startup card next.</div>
-            <div class="chat-msg" style="--c:#6949a8"><b>Sam</b>I care about who needs this and how big it can grow. Ready when you are.</div>
-          </div>
+        <p class="study-notice">Confirm informed consent for this participant. The app transcribes speech and saves responses under the participant ID. In study mode, OpenAI processes speech and text.</p>
+        <div class="ready-grid" style="margin-top:12px">
+          <button type="button" class="ready-tile visual" id="gate-consent" aria-pressed="false">
+            <span class="ready-box" aria-hidden="true">✓</span>
+            <b>Consent</b>
+          </button>
+          <button type="button" class="ready-tile visual" id="gate-headset" aria-pressed="false">
+            <span class="ready-box" aria-hidden="true">✓</span>
+            <b>Headset</b>
+          </button>
         </div>
-
-        <p class="notice hidden" id="browser-warn">Open this page in Chrome or Edge for reliable audio recording.</p>
-        <p class="notice error hidden" id="mic-error"></p>
+        <p class="notice hidden" id="browser-warn" style="margin-top:14px">Open in Chrome or Edge for audio recording.</p>
+        <p class="notice error hidden" id="mic-error" style="margin-top:14px"></p>
       </div>
       <div class="col-foot">
-        <button class="primary big full" id="btn-enter" disabled>Complete both checks to enter</button>
+        <button class="primary big full" id="btn-enter" disabled>Tick Consent &amp; Headset</button>
       </div>
     </section>
 
-    <!-- 2. PICK STARTUP & PREPARE (MERGED) -->
+    <!-- 2. PICK A STARTUP + LIVE WAVEFORM MIC CHECK -->
     <section id="v-prepare" class="col-view hidden">
       <div class="col-body">
         <div class="prep-head">
-          <div>
-            <b>Pick a startup &amp; prepare</b>
-            <span class="col-sub" style="margin:0;display:block">Switch cards anytime. You can invent extra details too.</span>
-          </div>
+          <h1 class="col-title">Pick a startup</h1>
+          <button type="button" class="sm" id="prep-timer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M12 14V9M10 2h4M19 7l1.5-1.5"/></svg>
+            <span id="prep-time">Start 3 min prep</span>
+          </button>
         </div>
+        <p class="prep-guide">You’ll have 2 minutes to explain who you help, how it works and what you’re asking for.</p>
 
         <div class="startup-chips" id="cards" role="group" aria-label="Choose a startup"></div>
 
-        <div class="paper-card" id="prep-card"></div>
+        <div class="paper-card visual-card" id="prep-card"></div>
 
-        <div class="miccheck" style="margin-top:14px">
-          <span>Mic check</span>
-          <span class="meter"><i id="prep-meter"></i></span>
-          <span id="mic-hint">Say something to test it.</span>
-        </div>
+        <button type="button" class="mic-wave-pill" id="prep-mic-pill" aria-live="polite">
+          <span class="mic-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <span id="mic-hint">Say "hi"</span>
+          </span>
+          <span class="wave-bars" id="prep-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </button>
 
-        <ol class="mini-steps">
-          <li><b>Pitch (~2 min):</b> Your startup facts stay right here while the investors react live.</li>
-          <li><b>3 questions:</b> Hold <kbd>Space</kbd> or the mic button while you answer.</li>
-          <li><b>Verdicts &amp; quick wrap-up:</b> Tap through 5 short moments and quick ratings.</li>
-        </ol>
+        <p class="notice hidden" id="prep-browser-warn" style="margin-top:12px">Open in Chrome or Edge for audio recording.</p>
+        <p class="notice error hidden" id="prep-mic-error" style="margin-top:12px"></p>
       </div>
       <div class="col-foot">
-        <button class="primary big full" id="btn-pitch">Start pitch</button>
+        <button class="primary big full" id="btn-pitch">
+          <svg class="cta-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+          <span id="btn-pitch-label">Start Pitch</span>
+        </button>
       </div>
     </section>
 
     <!-- 3. LIVE PITCH / Q&A / VERDICTS -->
     <section id="v-live" class="col-view hidden">
-      <div class="live-head">
+      <div class="live-head visual">
         <ol class="stepper" id="stepper">
           <li data-step="pitch"><span>Pitch</span></li>
-          <li data-step="qa"><span>Questions</span></li>
-          <li data-step="verdict"><span>Verdicts</span></li>
+          <li data-step="qa"><span id="step-qa-label">3 Qs</span></li>
+          <li data-step="verdict"><span>Decisions</span></li>
         </ol>
-        <span class="status"><span class="dot" id="dot"></span><span id="status">Getting ready</span></span>
+        <div class="q-dots hidden" id="q-dots" aria-label="Question progress">
+          <i data-q="0"></i><i data-q="1"></i><i data-q="2"></i>
+        </div>
       </div>
 
       <div class="col-body live-feed" id="live-feed">
-        <p class="notice error hidden" id="live-error" style="margin:0 0 10px"></p>
+        <p class="notice error hidden" id="live-error" style="margin:0"></p>
+
+        <!-- Pitch: pinned visual startup card -->
         <div id="live-pitch-facts" class="hidden">
-          <p class="faint" style="margin:0 0 10px">Keep your eyes on the investors — your facts stay pinned here.</p>
-          <div class="paper-card" id="live-pitch-card"></div>
+          <div class="paper-card visual-card" id="live-pitch-card"></div>
         </div>
 
-        <details class="fact-drawer hidden" id="live-qa-facts">
-          <summary id="qa-facts-summary">Startup facts</summary>
-          <div class="paper-card" id="live-qa-card"></div>
-        </details>
-
+        <!-- Q&A: pinned current question + collapsed startup card -->
         <div class="qa-pin hidden" id="qa-pin">
-          <div class="qa-pin-who" id="qa-pin-who"></div>
+          <div class="qa-pin-top">
+            <span class="qa-pin-who" id="qa-pin-who"></span>
+            <span class="qa-pin-meta" id="qa-pin-meta"></span>
+          </div>
           <div class="qa-pin-q" id="qa-pin-q"></div>
         </div>
 
-        <ol class="transcript-list" id="transcript"></ol>
+        <details class="fact-drawer hidden" id="live-qa-facts">
+          <summary id="qa-facts-summary"></summary>
+          <div class="paper-card visual-card" id="live-qa-card"></div>
+        </details>
+
+        <!-- Verdicts live stage note while investors stamp the desk -->
+        <div class="verdict-live-note hidden" id="verdict-live-note">
+          <div class="verdicts-stack" id="live-verdict-stream"></div>
+        </div>
       </div>
 
-      <div class="col-foot live-dock">
-        <div id="pitch-ctl" class="pitch-ctl hidden">
-          <div class="pitch-mic-row">
-            <span class="mic-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Mic live</span>
-            <span class="meter" id="room-meter" title="Microphone level"><i></i></span>
+      <!-- ANCHORED TURN BAR (always visible, never jumps layout) -->
+      <div class="col-foot live-dock" id="live-dock">
+        <!-- State: Listen (welcome, investor asking, replying, verdicts) -->
+        <div class="turn-dock listen hidden" id="dock-listen" aria-live="polite">
+          <span class="turn-circle dim" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+          </span>
+          <div class="turn-main">
+            <b class="turn-big" id="listen-title">Listen</b>
+            <span class="turn-sub" id="listen-sub">Ms. Okafor is speaking…</span>
           </div>
-          <button class="primary big full" id="btn-endpitch">I'm done with my pitch</button>
-          <button type="button" class="ghost full hidden" id="btn-skip-pitch">End without pitching</button>
+          <span class="wave-bars navy active" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
         </div>
 
-        <div id="ptt" class="ptt hidden">
-          <button class="ptt-btn" id="btn-ptt" aria-label="Hold to talk">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          </button>
-          <div class="ptt-body">
-            <div class="ptt-text" id="ptt-text"><b>Hold <kbd>Space</kbd> while you answer,</b><br>or press and hold the button.</div>
-            <div class="ptt-meter-row">
-              <span class="meter" title="Microphone level"><i id="ptt-meter"></i></span>
-              <span class="faint" id="ptt-meter-label">Ready</span>
+        <!-- State: Pitch live (open mic + timer together + calm done button) -->
+        <div class="dock-stack hidden" id="dock-pitch">
+          <div class="turn-dock live">
+            <span class="wave-bars red" id="pitch-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <div class="turn-main">
+              <b class="turn-big" id="pitch-live-title" aria-live="polite">Speak now</b>
+              <span class="turn-sub hidden" id="pitch-retry-note">Tell us what your company does</span>
             </div>
+            <span class="pitch-clock" id="pitch-timer" role="timer">2:00 left</span>
+          </div>
+          <div class="row" style="gap:8px;flex-wrap:nowrap">
+            <button type="button" class="calm-btn full" id="btn-endpitch">✓ Done pitching</button>
+            <button type="button" class="ghost sm hidden" id="btn-skip-pitch">Skip</button>
           </div>
         </div>
 
-        <div id="typed" class="typed hidden">
-          <input id="typed-input" placeholder="Type your answer and press Enter" autocomplete="off">
-          <button class="primary" id="btn-typed">Send</button>
+        <!-- State: Q&A Your Turn / Retry 1 (Hold SPACE or mic button) -->
+        <div class="turn-dock talk hidden" id="dock-ptt" aria-live="polite">
+          <button type="button" class="ptt-btn" id="btn-ptt" aria-label="Hold to talk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <div class="turn-main">
+            <b class="turn-big" id="ptt-title">Your turn</b>
+            <div class="turn-key" id="ptt-sub">Hold <kbd class="spacebar">SPACE</kbd> to talk</div>
+          </div>
+          <span class="wave-bars green" id="ptt-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+
+        <!-- State: Thinking / Processing -->
+        <div class="turn-dock wait hidden" id="dock-wait" aria-live="polite">
+          <span class="turn-circle amber" aria-hidden="true"><span class="think-dots"><i></i><i></i><i></i></span></span>
+          <div class="turn-main">
+            <b class="turn-big" id="wait-title">Thinking…</b>
+            <span class="turn-sub" id="wait-sub">Watch the panel</span>
+          </div>
+        </div>
+        <button type="button" class="primary big full hidden" id="btn-retry-input">Try pitching again</button>
+
+        <!-- State: Q&A Miss 2 (In-place typing fallback) -->
+        <div class="turn-dock type hidden" id="dock-typed">
+          <div class="type-head">
+            <b id="typed-title" aria-live="polite">Type your answer</b>
+          </div>
+          <div class="typed">
+            <input id="typed-input" placeholder="Type here and press Enter" autocomplete="off">
+            <button type="button" class="primary sm" id="btn-typed">Send</button>
+          </div>
         </div>
       </div>
     </section>
@@ -163,63 +191,78 @@
     <!-- 4. FINAL VERDICTS -->
     <section id="v-end" class="col-view hidden">
       <div class="col-body">
-        <h2 class="col-title" id="end-title">Final verdicts</h2>
-        <p class="col-sub" id="end-sub">Here is what the three investors decided.</p>
-        <div class="verdicts-stack" id="verdict-cards"></div>
+        <div class="tally-head">
+          <h2 class="col-title" id="end-title" style="margin:0">The investors’ decisions</h2>
+          <div class="tally-pills" id="verdict-tally"></div>
+        </div>
+        <p class="col-sub hidden" id="end-sub" style="margin-top:6px"></p>
+        <div class="verdicts-stack" id="verdict-cards" style="margin-top:14px"></div>
       </div>
       <div class="col-foot end-actions">
-        <button type="button" class="primary big full hidden" id="btn-retry-pitch">Try pitching again</button>
-        <button type="button" class="primary big full" id="btn-start-feedback">Quick feedback (about 2 min)</button>
-        <a class="btn ghost full hidden" id="next-link" href="test.html">Back to study hub</a>
+        <button type="button" class="primary big full hidden" id="btn-retry-pitch">↻ Try pitching again</button>
+        <button type="button" class="primary big full" id="btn-start-feedback">
+          <span>Review 5 reactions →</span>
+          <span class="cta-tag">~3m</span>
+        </button>
+        <a class="btn ghost full hidden" id="next-link" href="test.html">Back to Start</a>
       </div>
     </section>
 
-    <!-- 5. INLINE REPLAY (5 MOMENTS ON THE SAME STAGE) -->
+    <!-- 5. INLINE FACE REVIEW (5 MOMENTS ON THE SAME REAL BOARD) -->
     <section id="v-replay" class="col-view hidden">
       <div class="col-body">
-        <div class="prog-head">
-          <span class="prog-count" id="replay-count">Moment 1 of 5</span>
-          <button type="button" class="ghost sm" id="btn-replay-again">Show again</button>
+        <div class="step-pip-row">
+          <div id="replay-pips"></div>
+          <button type="button" class="ghost sm icon-pill" id="btn-replay-again">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Replay</span>
+          </button>
         </div>
-        <div class="prog-track"><div class="prog-fill" id="replay-prog" style="width:20%"></div></div>
 
-        <div class="moment-quote">
-          <div class="mq-label" id="replay-phase">You said during your pitch</div>
-          <div class="mq-text" id="replay-line"></div>
+        <div class="moment-quote visual">
+          <span class="mq-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </span>
+          <span class="mq-text" id="replay-line"></span>
         </div>
 
         <div id="replay-answer" class="replay-answer-wrap"></div>
       </div>
-      <div class="col-foot">
-        <div class="row" style="justify-content:space-between">
-          <button type="button" class="ghost sm hidden" id="btn-replay-back">Previous moment</button>
-          <span class="faint" id="replay-hint">One tap to answer. No right or wrong choices.</span>
-        </div>
-      </div>
+      <div class="col-foot" id="replay-foot"></div>
     </section>
 
-    <!-- 6. INLINE QUICK WRAP-UP (4-CARD QUESTIONNAIRE) -->
+    <!-- 6. INLINE QUICK WRAP-UP (4-STEP VISUAL SURVEY) -->
     <section id="v-wrapup" class="col-view hidden">
       <div class="col-body" id="wrapup-body"></div>
       <div class="col-foot" id="wrapup-foot"></div>
     </section>
 
-    <!-- 7. SESSION COMPLETE -->
+    <!-- 7. ALL DONE — 2-ICON HANDOFF -->
     <section id="v-done" class="col-view hidden">
-      <div class="col-body">
+      <div class="col-body done-center">
         <div class="done-check" aria-hidden="true">✓</div>
-        <h2 class="col-title">All done, thank you!</h2>
-        <p class="col-sub" id="done-note">Your session and feedback have been saved.</p>
-        <div class="panel-box" style="margin-top:8px">
-          <p class="muted" style="margin:0;font-size:15px">You can take off the headset now and hand the laptop back. The researcher may ask one or two quick follow-up questions out loud.</p>
+        <h2 class="col-title">All done!</h2>
+        <div class="handoff-grid">
+          <div class="handoff-tile">
+            <span class="handoff-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+            </span>
+            <b>Take off headset</b>
+          </div>
+          <div class="handoff-tile">
+            <span class="handoff-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M2 20h20"/></svg>
+            </span>
+            <b>Hand laptop back</b>
+          </div>
         </div>
       </div>
       <div class="col-foot end-actions" id="done-foot-actions">
-        <a class="btn primary big full" id="btn-done-hub" href="test.html">Back to study hub</a>
-        <a class="btn ghost full" id="btn-done-again" href="index.html">Start a fresh session</a>
+        <a class="btn primary big full" id="btn-done-hub" href="test.html">Back to Start</a>
+        <a class="btn ghost full" id="btn-done-again" href="index.html">New session</a>
         <div class="quiet-return hidden" id="done-quiet">
-          <span class="faint">Session saved.</span>
-          <a id="btn-done-quiet" href="test.html">Researcher: study hub</a>
+          <span class="faint" id="done-saved-tag">Saved</span>
+          <a id="btn-done-quiet" href="test.html">Researcher → Hub</a>
         </div>
       </div>
     </section>

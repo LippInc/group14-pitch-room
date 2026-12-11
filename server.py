@@ -22,6 +22,7 @@ import time
 import wave
 from pathlib import Path
 
+from records import register_records
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -37,7 +38,7 @@ LOG_DIR.mkdir(exist_ok=True)
 TTS_CACHE.mkdir(exist_ok=True)
 
 FAKE = os.getenv("PITCHROOM_FAKE", "0") == "1" or not os.getenv("OPENAI_API_KEY")
-LLM_MODEL = os.getenv("LLM_MODEL", "gpt-5-nano")
+LLM_MODEL = os.getenv("LLM_MODEL", "gpt-6-luna")
 QA_LLM_MODEL = os.getenv("QA_LLM_MODEL", LLM_MODEL)
 STT_MODEL = os.getenv("STT_MODEL", "gpt-4o-mini-transcribe")
 TTS_MODEL = os.getenv("TTS_MODEL", "gpt-4o-mini-tts")
@@ -79,11 +80,41 @@ app = FastAPI(lifespan=lifespan)
 
 
 # --------------------------------------------------------------------------- helpers
+DIALOGUE = json.loads((ROOT / "static" / "dialogue.json").read_text(encoding="utf-8"))
+
+# Keep dialogue instructions separate from the study's cue definitions.
+SPOKEN_STYLE = """
+You're a guest investor at a university pitch event. Talk directly to a student playing a founder.
+Use everyday spoken English, contractions and short sentences. Be curious and professional.
+Hale calmly tests one risk. Okafor is direct about what people pay and what it costs.
+Sam is curious about the people using the idea and where it could grow.
+Stick to what the founder actually said. Never invent details, lecture, grade the student,
+use business jargon or acronyms, or explain a facial expression. No speaker labels.
+"""
+
 ROLE_FOCUS = {
-    "numbers": "Ask ONLY a simple, everyday money question: pricing, costs, why people will pay, or how you make money (e.g. 'Why would students pay for this if free options exist?').",
-    "cautious": "Ask ONLY a simple, everyday risk question: what could go wrong, what if a bigger competitor copies it, or how a small team can handle it.",
-    "vision": "Ask ONLY a simple, everyday user or growth question: who needs this most, why they would keep using it, or how it grows beyond one city.",
+    "numbers": "Ask about price, costs or why people would pay. If they named a price, explore what it covers.",
+    "cautious": "Test one practical risk, such as a rival copying the idea or a small team getting too busy.",
+    "vision": "Ask who needs this most, why they would return, or where the idea could work next.",
 }
+
+_JARGON = re.compile(
+    r"\b(?:CAC|LTV|CLV|TAM|ARR|MRR|ROI|KPIs?|unit economics|payback period|burn rate|"
+    r"churn|break[- ]even|go[- ]to[- ]market|moat|at scale|market fit|scalability|"
+    r"blockchain|synerg(?:y|ies|istic)|moneti[sz](?:e[ds]?|ing|ation)|freemium|reverse[- ]subscription)\b",
+    re.IGNORECASE,
+)
+
+
+def spoken_line(text: str, fallback: str, limit: int, *, question: bool = False) -> str:
+    """Catch unusable speech locally, without delaying a turn for a second model call."""
+    text = " ".join((text or "").split())
+    if not text or len(text.split()) > limit or _JARGON.search(text):
+        return fallback
+    if question and (text.count("?") != 1 or not text.endswith("?")
+                     or re.search(r"\band (?:how|who|when|where|why|what|can|will|do|would)\b", text, re.I)):
+        return fallback
+    return text
 
 
 def llm_json(
@@ -92,14 +123,17 @@ def llm_json(
     schema: dict,
     name: str,
     model: str | None = None,
-    effort: str = "minimal",
+    effort: str = "none",
     messages: list[dict] | None = None,
 ) -> dict:
     """One structured JSON LLM call matching `schema`."""
+    use_model = model or LLM_MODEL
+    # The course model uses "minimal" for quick reactions. Keep Q&A at "low".
+    use_effort = "minimal" if use_model.startswith("gpt-5-nano") and effort == "none" else effort
     msgs = [{"role": "system", "content": system}] + (messages if messages is not None else [{"role": "user", "content": user or ""}])
     resp = client.chat.completions.create(
-        model=model or LLM_MODEL,
-        reasoning_effort=effort,
+        model=use_model,
+        reasoning_effort=use_effort,
         messages=msgs,
         response_format={"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}},
     )
@@ -197,54 +231,19 @@ def _is_stt_hallucination(text: str, prompt: str, hint: str) -> bool:
     return False
 
 
-def _clean_qa_reply(reply: str) -> str:
-    text = (reply or "").strip()
-    if "?" not in text:
-        return text
-    # Drop trailing follow-up questions so the participant is never left with an unanswerable prompt.
-    parts = [p.strip() for p in re.split(r"(?<=[.!;])\s+", text) if p.strip()]
-    kept = [p for p in parts if "?" not in p]
-    if kept:
-        out = " ".join(kept).rstrip(";, ")
-        if out and out[-1] not in ".!":
-            out += "."
-        return out
-    return "Got it, thanks for clarifying."
+def _clean_qa_reply(reply: str, fallback: str) -> str:
+    # The next turn belongs to a different investor. Don't leave a follow-up hanging.
+    statements = [s for s in re.split(r"(?<=[.!?])\s+", reply.strip()) if "?" not in s]
+    return spoken_line(" ".join(statements), fallback, 15)
 
 
-def _clean_verdict_line(line: str, decision: str) -> str:
-    text = (line or "").strip()
-    if not text:
-        return f"I'm {decision}."
-    tag = f"I'm {decision}."
-    # Strip a duplicate leading "I'm in/out because..." when the verdict is also stated later.
-    pattern = re.compile(r"\bi['’]m\s+(?:in|out)\b", re.IGNORECASE)
-    if len(pattern.findall(text)) > 1:
-        text = re.sub(
-            r"^\s*i['’]m\s+(?:in|out)\s*(?:because\s+|[,;:.—-]\s*)",
-            "",
-            text,
-            count=1,
-            flags=re.IGNORECASE,
-        ).strip()
-        # If there are still multiple occurrences, strip all and append cleanly once at the end.
-        if len(pattern.findall(text)) > 1:
-            text = re.sub(
-                r"(?:[,;:\s—-]+(?:so\s+)?|\bso\s+)\bi['’]m\s+(?:in|out)\b[.!]?",
-                "",
-                text,
-                flags=re.IGNORECASE,
-            )
-            text = re.sub(r"\bi['’]m\s+(?:in|out)\b[.!]?", "", text, flags=re.IGNORECASE)
-            text = re.sub(r"\s+([,.;])", r"\1", text).strip(" ,;—-")
-            text = f"{text}. {tag}" if text else tag
-        if text:
-            text = text[0].upper() + text[1:]
-    # Clean comma-splice right before final "I'm in/out."
-    text = re.sub(r",\s*(i['’]m\s+(?:in|out)[.!]?)\s*$", r". \1", text, flags=re.IGNORECASE)
-    if not re.search(r"i['’]m\s+(?:in|out)[.!]?\s*$", text, flags=re.IGNORECASE):
-        text = text.rstrip(".!?,; ") + f". {tag}"
-    return text
+def _clean_verdict_line(line: str, decision: str, fallback: str) -> str:
+    # Keep one decision, matching the desk stamp, even if the model repeats it.
+    reason = re.sub(r"(?i)\bi['’]m (?:in|out)\b(?:\s+because\b)?", "", line).strip(" .!,;:—-")
+    reason = re.sub(r"(?i)[,; ]+so$", "", reason).strip(" .!,;:—-")
+    if not reason or "?" in reason:
+        return fallback
+    return spoken_line(f"{reason[0].upper()}{reason[1:]}. I'm {decision}.", fallback, 22)
 
 
 @app.post("/api/transcribe")
@@ -255,7 +254,7 @@ async def transcribe(audio: UploadFile = File(...), hint: str = Form("")):
         text = random.choice([
             "We already have two hundred paying customers in Leiden.",
             "Our team has two developers and one designer.",
-            "We make money with a small monthly subscription.",
+            "Our customers pay a small fee each month.",
             "Students waste hours looking for a quiet place to study.",
             "",
         ]) if len(data) > 2000 else ""
@@ -320,7 +319,7 @@ def pitch_cues(req: PitchChunk):
             print("cue error:", e)
             raw = {}
     cues, fallbacks = clean_cues(raw, allow_none=True)
-    return {"cues": cues, "fallbacks": fallbacks, "ms": int((time.time() - t0) * 1000)}
+    return {"cues": cues, "fallbacks": fallbacks, "service_error": not raw, "ms": int((time.time() - t0) * 1000)}
 
 
 # --------------------------------------------------------------------------- pitch readiness check
@@ -332,30 +331,18 @@ class PitchCheckReq(BaseModel):
     history: list[dict] = []
 
 
-FAKE_NO_PITCH_VERDICTS = {
-    "cautious": "Since nothing was pitched today, we're skipping questions — I can't back an idea I haven't heard, so I'm out.",
-    "numbers": "Without a pitch or any numbers on the table, there's nothing for me to invest in — I'm out.",
-    "vision": "Come back whenever you're ready to share what you're building with us — for now, I'm out.",
-}
-
 _FAKE_REPROMPTS = {
     "silence_nudge": [
-        ("vision", {"cautious": "none", "numbers": "none", "vision": "tilt"},
-         "Take your time — whenever you're ready, jump in and tell us what you're building."),
-        ("numbers", {"cautious": "none", "numbers": "tilt", "vision": "none"},
-         "Just checking in — we haven't heard anything yet, so make sure your mic is picking you up."),
+        ("vision", {"cautious": "none", "numbers": "none", "vision": "tilt"}, DIALOGUE["hesitation"]),
+        ("numbers", {"cautious": "none", "numbers": "tilt", "vision": "none"}, DIALOGUE["silence"]),
     ],
     "empty": [
-        ("vision", {"cautious": "none", "numbers": "tilt", "vision": "tilt"},
-         "Hold on, we didn't hear your pitch yet — walk us through your idea whenever you're ready."),
-        ("cautious", {"cautious": "tilt", "numbers": "none", "vision": "none"},
-         "Nothing came through on our end. Check your mic and give us a quick pitch when you're set."),
+        ("cautious", {"cautious": "tilt", "numbers": "none", "vision": "none"}, DIALOGUE["silence"]),
     ],
     "offtopic": [
-        ("cautious", {"cautious": "tilt", "numbers": "none", "vision": "none"},
-         "We heard you, just not the startup idea yet — tell us what you're building and who it helps."),
+        ("vision", {"cautious": "none", "numbers": "none", "vision": "tilt"}, DIALOGUE["hesitation"]),
         ("numbers", {"cautious": "none", "numbers": "tilt", "vision": "none"},
-         "Before we ask questions, give us the pitch — what's the product and why does it matter?"),
+         "Tell us what you're building and who it's for."),
     ],
 }
 
@@ -392,6 +379,9 @@ def pitch_check(req: PitchCheckReq):
         if any(p in low for p in _DECLINE_PHRASES):
             status = "declined"
             sp, raw_cues, line = "cautious", {"cautious": "frown", "numbers": "none", "vision": "none"}, ""
+        elif req.attempt < 3 and re.fullmatch(r"(?:hello |hi )?(?:can you hear me|mic check|testing)", _norm_text(low)):
+            status, sp, line = "needs_pitch", "numbers", DIALOGUE["micCheck"]
+            raw_cues = {"numbers": "nod", "cautious": "none", "vision": "none"}
         elif len(words) >= 6:
             status = "pitched"
             sp, raw_cues, line = "numbers", {inv: "none" for inv in INVESTORS}, ""
@@ -466,15 +456,20 @@ def pitch_check(req: PitchCheckReq):
         "required": ["status", "speaker", "cues", "line"],
         "additionalProperties": False,
     }
+    system += SPOKEN_STYLE
+    if not is_nudge:
+        system += f"For an audible mic check, say exactly: {DIALOGUE['micCheck']}"
+    service_error = False
     try:
         raw = llm_json(system, user, schema, "pitch_check", model=QA_LLM_MODEL, effort="low")
     except Exception as e:
+        service_error = True
         print("pitch_check error:", e)
         words = pitch_clean.split()
         if is_nudge:
             raw = {"status": "needs_pitch", "speaker": "vision",
                    "cues": {"cautious": "none", "numbers": "none", "vision": "tilt"},
-                   "line": "Take your time, or check your mic if you already started. Ready when you are."}
+                   "line": DIALOGUE["silence"]}
         elif len(words) >= 5:
             raw = {"status": "pitched", "speaker": "numbers", "cues": {inv: "none" for inv in INVESTORS}, "line": ""}
         elif req.attempt >= 2:
@@ -483,7 +478,7 @@ def pitch_check(req: PitchCheckReq):
         else:
             raw = {"status": "needs_pitch", "speaker": "vision",
                    "cues": {"cautious": "none", "numbers": "tilt", "vision": "tilt"},
-                   "line": "We didn't catch a pitch yet. Whenever you're ready, tell us about your idea."}
+                   "line": DIALOGUE["hesitation"]}
 
     status = raw.get("status", "needs_pitch")
     if is_nudge:
@@ -494,9 +489,10 @@ def pitch_check(req: PitchCheckReq):
     speaker = raw.get("speaker") if raw.get("speaker") in INVESTORS else "vision"
     cues, _ = clean_cues(raw.get("cues"), allow_none=True)
     line = "" if status in ("pitched", "declined") else (raw.get("line") or "").strip()
-    if status == "needs_pitch" and not line:
-        line = "We haven't heard your pitch yet — go ahead and tell us about your idea whenever you're ready."
-    return {"status": status, "speaker": speaker, "cues": cues, "line": line, "ms": int((time.time() - t0) * 1000)}
+    if status == "needs_pitch":
+        fallback = DIALOGUE["hesitation" if pitch_clean else "silence"]
+        line = spoken_line(line, fallback, 18 if is_nudge else 22)
+    return {"status": status, "speaker": speaker, "cues": cues, "line": line, "service_error": service_error, "ms": int((time.time() - t0) * 1000)}
 
 
 # --------------------------------------------------------------------------- Q&A
@@ -508,19 +504,10 @@ class QuestionReq(BaseModel):
     history: list[dict] = []
 
 
-# Practice-mode lines (no key). The voice warm-up below speaks them once at startup, so they play at once.
-FAKE_QUESTIONS = {"cautious": "What happens if a bigger company copies your idea next year?",
-                  "numbers": "How much does it cost you to get one paying customer?",
-                  "vision": "Who exactly has this problem, and how often do they have it?"}
-FAKE_REPLY = "Okay, thank you, that is clear."
-FAKE_VERDICTS = {
-    "cautious": {"in": "You know your risks and have a plan for them. I'm in.",
-                 "out": "There are too many risks I can't see answers to yet. I'm out."},
-    "numbers": {"in": "The numbers can work if you keep costs this low. I'm in.",
-                "out": "I need clearer numbers on costs and revenue first. I'm out."},
-    "vision": {"in": "Students really need this, and it could grow far beyond Leiden. I'm in.",
-               "out": "I don't see yet how this gets big. I'm out for now."},
-}
+# Practice mode and network recovery share the same lines as the browser.
+FAKE_QUESTIONS = DIALOGUE["questions"]
+FAKE_VERDICTS = DIALOGUE["verdicts"]
+FAKE_NO_PITCH_VERDICTS = DIALOGUE["noPitch"]
 
 
 def format_history(history: list[dict]) -> str:
@@ -541,10 +528,11 @@ def question(req: QuestionReq):
         raise HTTPException(400, "cannot generate a Q&A question without a pitch")
     name = PERSONAS[req.investor].split(",")[0]
     system = (
-        f"You are {PERSONAS[req.investor]}\n"
+        f"{SPOKEN_STYLE}You are {PERSONAS[req.investor]}\n"
         f"Your angle for this turn: {ROLE_FOCUS[req.investor]}\n"
         "Rules:\n"
-        "- The founder is a university student pitching a simple fictional startup in a 2-minute demo, NOT a finance expert.\n"
+        "- Ask something the founder can reason through. Never require missing figures or specialist knowledge.\n"
+        "- Prefer a concrete detail from their pitch. Ask about only one thing.\n"
         "- Ask ONE short, easy-to-understand spoken question (max 15 words, ONE question mark; do NOT join two questions with 'and').\n"
         "- Use plain, everyday English. NEVER use finance/VC jargon or acronyms (no CAC, LTV, payback period, unit economics, burn rate, churn, TAM, ARR, ROI, or break-even).\n"
         "- Stay strictly inside YOUR angle (do not ask another investor's topic).\n"
@@ -559,10 +547,17 @@ def question(req: QuestionReq):
         msgs.append({"role": "user", "content": f"(Already asked — do NOT repeat: {req.asked}. Now it is {name}'s turn to ask ONE short question from their own angle.)"})
     else:
         msgs.append({"role": "user", "content": f"(Now it is {name}'s turn to ask ONE short question from their own angle.)"})
-    r = llm_json(system, None, {"type": "object", "properties": {"question": {"type": "string"}},
-                                "required": ["question"], "additionalProperties": False},
-                 "question", model=QA_LLM_MODEL, effort="low", messages=msgs)
-    return {"question": r["question"]}
+    try:
+        r = llm_json(system, None, {"type": "object", "properties": {"question": {"type": "string"}},
+                                    "required": ["question"], "additionalProperties": False},
+                     "question", model=QA_LLM_MODEL, effort="low", messages=msgs)
+        line = spoken_line(r["question"], FAKE_QUESTIONS[req.investor], 15, question=True)
+        if any(_norm_text(line) == _norm_text(q) for q in req.asked):
+            line = FAKE_QUESTIONS[req.investor]
+        return {"question": line, "fallback": line != r["question"]}
+    except Exception as e:
+        print("question error:", e)
+        return {"question": FAKE_QUESTIONS.get(req.investor, "What is the biggest risk for your startup?"), "fallback": True}
 
 
 class AnswerReq(BaseModel):
@@ -580,20 +575,20 @@ def answer(req: AnswerReq):
     t0 = time.time()
     if FAKE:
         raw = {inv: random.choice(CUES) for inv in INVESTORS}
-        reply = FAKE_REPLY
+        reply = DIALOGUE["replies"][req.investor]
         understood = True
     else:
         system = (
-            "Three investors are in a Q&A after a startup pitch. One investor asked a question and the founder answered.\n"
+            SPOKEN_STYLE + "Three investors are in a Q&A after a startup pitch. One investor asked a question and the founder answered.\n"
             f"Investors:\n{personas_text()}\n"
             f"Cues: {CUE_MEANINGS}.\n"
             "Return:\n"
             "1. understood (boolean): false if the founder's answer is garbled speech-to-text, gibberish, cuts off mid-sentence (e.g. ends with '...' or an unfinished clause), or makes no sense at all. "
-            "If it is a complete spoken answer (even brief, uncertain, or weak), set understood = true.\n"
+            "Accept a complete answer even if uncertain or just one word, like Leiden or Students. Only ask again for unintelligible or incomplete speech.\n"
             "2. A cue for EACH investor showing how they react to the answer, judged strictly from what the founder actually said and that investor's interests.\n"
             f"3. A short spoken closing reply (max 15 words) from {req.investor}, the investor who asked. "
             "Write plain, natural spoken English in first person (no name prefix, no finance/VC jargon like CAC, LTV, unit economics, or ROI). "
-            "Give a real in-character reaction (whether that reassures you or still leaves a concern) without echoing the founder's words. "
+            "React to one specific detail of the answer in your own words. Say what it changes for you. Avoid stock praise, demands and unsolicited advice. "
             "This ends your turn: NEVER ask a follow-up question and NEVER include a question mark."
         )
         user = (
@@ -614,34 +609,44 @@ def answer(req: AnswerReq):
         }
         try:
             raw = llm_json(system, user, schema, "answer", model=QA_LLM_MODEL, effort="low")
-            reply = _clean_qa_reply(raw.get("reply", ""))
+            reply = _clean_qa_reply(raw.get("reply", ""), DIALOGUE["replies"][req.investor])
             understood = True if req.typed else bool(raw.get("understood", True))
         except Exception as e:
             print("answer error:", e)
-            raw, reply, understood = {}, "Thank you.", True
+            raw, reply, understood = {}, DIALOGUE["replies"][req.investor], True
     cues, fallbacks = clean_cues(raw, allow_none=False)
-    return {"understood": understood, "reply": reply, "cues": cues, "fallbacks": fallbacks, "ms": int((time.time() - t0) * 1000)}
+    return {"understood": understood, "reply": reply, "cues": cues, "fallbacks": fallbacks,
+            "service_error": not raw, "spoken_fallback": not FAKE and reply != raw.get("reply"), "ms": int((time.time() - t0) * 1000)}
 
 
 class VerdictReq(BaseModel):
     transcript: str
     cue_counts: dict
+    founder_lines: list[str] = []
     startup: str = ""
     no_pitch: bool = False
+
+
+def _verdict_fallback(req: VerdictReq, inv: str, decision: str = "") -> dict:
+    """Keep practice and service failures consistent with the panel the user saw."""
+    if req.no_pitch:
+        return {"decision": "out", "line": FAKE_NO_PITCH_VERDICTS[inv], "fallback": True}
+    counts = req.cue_counts.get(inv, {})
+    if not decision:
+        positive = counts.get("smile", 0) > counts.get("tilt", 0) + counts.get("frown", 0)
+        decision = "in" if positive else "out"
+    return {"decision": decision, "line": FAKE_VERDICTS[inv][decision], "fallback": True}
 
 
 @app.post("/api/verdicts")
 def verdicts(req: VerdictReq):
     if FAKE:
-        if req.no_pitch:
-            return {inv: {"decision": "out", "line": FAKE_NO_PITCH_VERDICTS[inv]} for inv in INVESTORS}
-        picks = {inv: random.choice(["in", "out"]) for inv in INVESTORS}
-        return {inv: {"decision": d, "line": FAKE_VERDICTS[inv][d]} for inv, d in picks.items()}
+        return {inv: _verdict_fallback(req, inv) for inv in INVESTORS}
     if req.no_pitch:
         system = (
             "Three investors are closing a pitch session where the founder did NOT present a pitch, so Q&A was skipped.\n"
             f"Investors:\n{personas_text()}\n"
-            "Each investor MUST set decision to 'out' and speak ONE short, natural sentence (10 to 18 words) in first person, ending with \"I'm out.\"\n"
+            "Each investor MUST set decision to 'out' and give one short reason in first person, ending with \"I'm out.\"\n"
             "Rules:\n"
             "- 'cautious' (Mr. Hale) speaks first: clearly note that nothing was pitched so you're skipping questions and passing.\n"
             "- 'numbers' (Ms. Okafor) and 'vision' (Sam) each respond in their own distinct voice without repeating Hale verbatim.\n"
@@ -655,24 +660,45 @@ def verdicts(req: VerdictReq):
         system = (
             "Three investors give their final spoken verdict on a student startup pitch.\n"
             f"Investors:\n{personas_text()}\n"
-            "Each speaks ONE natural sentence (10 to 22 words) in first person: state one concrete reason from the pitch or Q&A, then end with \"I'm in.\" or \"I'm out.\".\n"
+            "Each gives one short reason in their own voice from the pitch or Q&A, then a separate decision (max 22 words total). End with \"I'm in.\" or \"I'm out.\".\n"
             "Rules:\n"
             "- NEVER start the sentence with \"I'm in\" or \"I'm out\" — say it ONCE, only at the very end.\n"
             "- Speak naturally in plain everyday English as the investor (NO name prefix like 'Hale:', NO finance/VC jargon like CAC, LTV, unit economics, or go-to-market, NEVER mention 'smiles', 'frowns', 'cues', or 'faces').\n"
-            "- Base your verdict STRICTLY on what the founder actually said in the transcript.\n"
+            "- Each reason must mention a different concrete detail from the founder's own words. "
+            "Use a price, customer group, product feature or team detail. Show why it influenced your decision. "
+            "Copy a short, specific phrase from the founder verbatim into both 'detail' and your natural spoken line. "
+            "Do not quote a whole answer. Never use facts mentioned only by an investor.\n"
             "- Match the decision to the sentiment of the cues shown (mostly smiles -> 'in'; mostly frowns/tilts or almost nothing pitched -> 'out')."
         )
-        user = f"Transcript:\n{req.transcript or '(almost nothing was said)'}\nCues shown per investor: {json.dumps(req.cue_counts)}"
+        user = (f"Transcript:\n{req.transcript}\nFounder statements to draw from: {json.dumps(req.founder_lines)}"
+                f"\nCues shown per investor: {json.dumps(req.cue_counts)}")
+    system += SPOKEN_STYLE
     one = {"type": "object", "properties": {"decision": {"type": "string", "enum": ["in", "out"]},
                                             "line": {"type": "string"}},
            "required": ["decision", "line"], "additionalProperties": False}
+    if not req.no_pitch:
+        one["properties"]["detail"] = {"type": "string"}
+        one["required"].append("detail")
     schema = {"type": "object", "properties": {inv: one for inv in INVESTORS}, "required": INVESTORS,
               "additionalProperties": False}
-    res = llm_json(system, user, schema, "verdicts", model=QA_LLM_MODEL, effort="low")
+    try:
+        res = llm_json(system, user, schema, "verdicts", model=QA_LLM_MODEL, effort="low")
+    except Exception as e:
+        print("verdicts error:", e)
+        return {inv: _verdict_fallback(req, inv) for inv in INVESTORS}
+    founder = [f" {_norm_text(line)} " for line in req.founder_lines]
     for inv in INVESTORS:
         if req.no_pitch:
             res[inv]["decision"] = "out"
-        res[inv]["line"] = _clean_verdict_line(res[inv].get("line", ""), res[inv]["decision"])
+        decision = res[inv]["decision"]
+        line = _clean_verdict_line(res[inv].get("line", ""), decision, "")
+        detail = _norm_text(res[inv].get("detail", ""))
+        phrase = f" {detail} "
+        grounded = detail and phrase in f" {_norm_text(line)} " and any(phrase in text for text in founder)
+        if not line or (not req.no_pitch and not grounded):
+            res[inv] = _verdict_fallback(req, inv, decision)
+        else:
+            res[inv]["line"] = line
     return res
 
 
@@ -697,6 +723,9 @@ OPENAI_VOICES = {
     "narrator": [(TTS_MODEL, "nova", "Natural conversational tone. Clear, relaxed university student presenting a startup idea smoothly at an everyday pace."),
                  ("tts-1", "alloy", None)],
 }
+if TTS_MODEL == "tts-1":
+    # Start with the compatible voice for each speaker on the course account.
+    OPENAI_VOICES = {speaker: [voices[-1]] for speaker, voices in OPENAI_VOICES.items()}
 _openai_ok = {}  # speaker -> index into OPENAI_VOICES that worked
 
 # Kokoro voices: (voice, speed, language). Listen to the samples in voice-samples/kokoro/ and change these.
@@ -823,64 +852,15 @@ _line_locks_guard = threading.Lock()
 
 
 # --------------------------------------------------------------------------- log
-def log_path(participant: str) -> Path:
-    safe = "".join(c for c in participant if c.isalnum() or c in "-_") or "unknown"
-    return LOG_DIR / f"{safe}.jsonl"
-
-
-class LogEvent(BaseModel):
-    participant: str
-    event: dict
-
-
-_log_lock = threading.Lock()
-
-
-@app.post("/api/log")
-def write_log(ev: LogEvent):
-    line = json.dumps({"server_time": time.time(), **ev.event}, ensure_ascii=False) + "\n"
-    with _log_lock:
-        with log_path(ev.participant).open("a", encoding="utf-8") as f:
-            f.write(line)
-    return {"ok": True}
-
-
-@app.get("/api/log/{participant}")
-def read_log(participant: str):
-    p = log_path(participant)
-    if not p.exists():
-        raise HTTPException(404, "no log for this participant")
-    return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-@app.delete("/api/log/{participant}")
-def delete_log(participant: str):
-    """Remove a participant's run (e.g. a test run) from the roster and the results.
-    The file is moved to logs/deleted/ rather than erased, so a wrong click can be undone by moving it back."""
-    p = log_path(participant)
-    if not p.exists():
-        raise HTTPException(404, "no log for this participant")
-    trash = LOG_DIR / "deleted"
-    trash.mkdir(exist_ok=True)
-    dest = trash / f"{p.stem}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
-    with _log_lock:
-        p.replace(dest)
-    return {"ok": True, "moved_to": f"logs/deleted/{dest.name}"}
-
-
-@app.get("/api/logs")
-def list_logs():
-    """Participant numbers that have a log, for the results page."""
-    return sorted(p.stem for p in LOG_DIR.glob("*.jsonl"))
+register_records(app, LOG_DIR, "practice" if FAKE else "study")
 
 
 @app.get("/api/status")
 def status():
-    return {"fake": FAKE, "llm": LLM_MODEL, "qa_llm": QA_LLM_MODEL, "stt": STT_MODEL, "tts": pick_tts_engine(), "tts_model": TTS_MODEL}
+    return {"records_version": 2, "fake": FAKE, "llm": LLM_MODEL, "qa_llm": QA_LLM_MODEL, "stt": STT_MODEL, "tts": pick_tts_engine(), "tts_model": TTS_MODEL}
 
 
-FIXED_LINES = ["Sorry, I didn't catch that. Could you say it again?",
-               "I still didn't catch that. Could you type your answer instead?"]
+FIXED_LINES = [DIALOGUE["repeat"], DIALOGUE["type"]]
 
 
 def warm_up_voices():
@@ -889,7 +869,11 @@ def warm_up_voices():
         return
     try:
         for sp in ("cautious", "numbers", "vision"):
-            lines = FIXED_LINES + ([FAKE_QUESTIONS[sp], FAKE_REPLY, *FAKE_VERDICTS[sp].values()] if FAKE else [])
+            lines = FIXED_LINES.copy()
+            if sp == "numbers":
+                lines.append(DIALOGUE["questionsIntro"])
+            if FAKE:
+                lines.extend([FAKE_QUESTIONS[sp], DIALOGUE["replies"][sp], *FAKE_VERDICTS[sp].values()])
             for line in lines:
                 tts(TTSReq(text=line, speaker=sp))
         print("  Voices warmed up.")
@@ -905,6 +889,12 @@ class FreshStaticFiles(StaticFiles):
         resp = await super().get_response(path, scope)
         resp.headers["Cache-Control"] = "no-cache"
         return resp
+
+
+@app.get("/")
+def home():
+    """Open the Start Hub directly at http://localhost:8000 (index.html remains the Pitch Room)."""
+    return FileResponse(ROOT / "static" / "test.html", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/", FreshStaticFiles(directory=ROOT / "static", html=True), name="static")

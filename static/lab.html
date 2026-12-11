@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cue lab - The Pitch Room</title>
+<title>Test Faces - The Pitch Room</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -11,52 +11,142 @@
 <main>
   <header id="topbar"></header>
   <div class="stage alone" id="stage"></div>
-  <div class="lab-grid" id="controls"></div>
-  <p class="faint" style="margin-top:22px">Change how a face looks in <code>static/investors.js</code> (<code>CUE_KEYFRAMES</code>), then reload.
-    Voices in use: <span id="voices">checking</span>.</p>
+
+  <section class="lab-panel">
+    <div class="lab-toolbar">
+      <div class="lab-who-pills" id="who-pills" role="group" aria-label="Select investor"></div>
+      <div class="lab-turn-btns">
+        <button type="button" class="sm toggle-btn" id="btn-lean" aria-pressed="false">Lean in</button>
+        <button type="button" class="sm toggle-btn" id="btn-think" aria-pressed="false">Thinking</button>
+        <button type="button" class="sm toggle-btn" id="btn-look" aria-pressed="false">Look here</button>
+        <button type="button" class="sm icon-pill" id="btn-speak">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+          <span>Speak</span>
+        </button>
+        <button type="button" class="ghost sm" id="btn-reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="lab-cue-cards" id="cue-cards"></div>
+  </section>
+
+  <p class="faint" style="margin-top:16px">Edit faces in <code>static/investors.js</code> (<code>CUE_KEYFRAMES</code>). Voices: <span id="voices">checking…</span></p>
 </main>
 <script type="module">
 import { Panel, INVESTOR_IDS, INVESTOR_INFO } from './investors.js';
 import { renderTopbar, say, getStatus, fetchSpeech } from './common.js';
 import { describeVoices } from './voices.js';
+import dialogue from './dialogue.json' with { type: 'json' };
+
 renderTopbar('lab.html');
-const panel = new Panel(document.getElementById('stage'));
+const $ = id => document.getElementById(id);
+const panel = new Panel($('stage'));
 window.panel = panel;
-const box = document.getElementById('controls');
-const LINES = { cautious: "What happens if a bigger company copies your idea next year?",
-  numbers: "How much does it cost you to get one paying customer?", vision: "Who exactly has this problem, and how often?" };
-const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; return b; };
-// Start making the lines now: a new Kokoro line takes 5-15 s on a laptop, so it is ready by the first click.
+
+const LINES = dialogue.questions;
+const CUE_CARDS = [
+  ['nod', 'Nod', '“I follow you”'],
+  ['tilt', 'Head tilt', '“I don\'t get that”'],
+  ['frown', 'Frown', '“I doubt that”'],
+  ['smile', 'Smile', '“I like that”'],
+];
+
+// Pre-warm voices so the first Speak click plays right away
 const ready = Object.fromEntries(INVESTOR_IDS.map(id => [id, fetchSpeech(id, LINES[id])]));
-async function sayLine(b, id) {
-  if (b.disabled) return;
-  panel.ensureAudio(); // inside the click, so the browser allows the sound
-  b.disabled = true; b.textContent = 'Getting the voice…';
-  try {
-    if (!(await ready[id])) ready[id] = fetchSpeech(id, LINES[id]); // first try failed: ask again
-    b.textContent = 'Speaking…';
-    await say(panel, id, LINES[id], null, ready[id]);
-  } finally { b.disabled = false; b.textContent = 'Say a line'; }
+let activeId = INVESTOR_IDS[0];
+let lookTarget = null;
+
+function syncToolbar() {
+  const s = panel.inv[activeId];
+  $('btn-lean').setAttribute('aria-pressed', String(Boolean(s.leanTarget)));
+  $('btn-think').setAttribute('aria-pressed', String(Boolean(s.thinkTarget)));
+  $('btn-look').setAttribute('aria-pressed', String(lookTarget === activeId));
+  const anyActive = lookTarget !== null || INVESTOR_IDS.some(id => panel.inv[id].leanTarget || panel.inv[id].thinkTarget);
+  $('btn-reset').classList.toggle('has-active', anyActive);
 }
+
+function selectInvestor(id) {
+  activeId = id;
+  $('who-pills').querySelectorAll('button').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.id === id));
+  });
+  panel.svg.querySelectorAll('.plate').forEach(p => {
+    p.classList.toggle('target', p.dataset.id === id);
+  });
+  syncToolbar();
+}
+
 for (const id of INVESTOR_IDS) {
-  const who = document.createElement('span'); who.className = 'who'; who.textContent = INVESTOR_INFO[id].name;
-  who.style.color = INVESTOR_INFO[id].color;
-  const more = document.createElement('div'); more.className = 'row';
-  more.append(
-    btn('Lean in', () => panel.setLean(id, !panel.inv[id].leanTarget)),
-    btn('Thinking', () => panel.setThinking(id, !panel.inv[id].thinkTarget)),
-    btn('Others look here', () => panel.lookAt(id)),
-    btn('Say a line', e => sayLine(e.currentTarget, id)),
-  );
-  box.append(who, ...['nod', 'tilt', 'frown', 'smile'].map(c => btn(c[0].toUpperCase() + c.slice(1), () => panel.cue(id, c))), more);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'who-pill';
+  b.dataset.id = id;
+  b.style.setProperty('--c', INVESTOR_INFO[id].color);
+  b.innerHTML = `<i aria-hidden="true"></i><span>${INVESTOR_INFO[id].name}</span>`;
+  b.onclick = () => selectInvestor(id);
+  $('who-pills').appendChild(b);
 }
-const reset = btn('Reset, everyone looks at the user', () => panel.reset());
-reset.style.gridColumn = '1 / -1'; reset.style.justifySelf = 'start';
-box.append(reset);
+
+for (const [cue, title, quote] of CUE_CARDS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'cue-card-btn';
+  b.innerHTML = `<b>${title}</b><span>${quote}</span>`;
+  b.onclick = async () => {
+    b.classList.add('is-playing');
+    try { await panel.cue(activeId, cue); }
+    finally { b.classList.remove('is-playing'); }
+  };
+  $('cue-cards').appendChild(b);
+}
+
+$('btn-lean').onclick = () => {
+  panel.setLean(activeId, !panel.inv[activeId].leanTarget);
+  syncToolbar();
+};
+$('btn-think').onclick = () => {
+  panel.setThinking(activeId, !panel.inv[activeId].thinkTarget);
+  syncToolbar();
+};
+$('btn-look').onclick = () => {
+  if (lookTarget === activeId) {
+    lookTarget = null;
+    panel.allLookAtUser();
+  } else {
+    lookTarget = activeId;
+    panel.lookAt(activeId);
+  }
+  syncToolbar();
+};
+$('btn-reset').onclick = () => {
+  lookTarget = null;
+  panel.reset();
+  selectInvestor(activeId);
+};
+
+$('btn-speak').onclick = async () => {
+  const b = $('btn-speak');
+  if (b.disabled) return;
+  const id = activeId;
+  const lbl = b.querySelector('span');
+  panel.ensureAudio();
+  b.disabled = true;
+  lbl.textContent = 'Speaking…';
+  try {
+    if (!(await ready[id])) ready[id] = fetchSpeech(id, LINES[id]);
+    await say(panel, id, LINES[id], null, ready[id]);
+  } finally {
+    b.disabled = false;
+    lbl.textContent = 'Speak';
+  }
+};
+
+selectInvestor(activeId);
+
 getStatus().then(async st => {
-  document.getElementById('voices').textContent = st.tts === 'browser'
+  $('voices').textContent = st.tts === 'browser'
     ? Object.entries(await describeVoices()).map(([k, v]) => `${k}: ${v}`).join(', ')
-    : `${st.tts} (from the server)`;
+    : `${st.tts} (server)`;
 });
 </script>
 </body>

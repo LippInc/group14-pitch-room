@@ -1,101 +1,117 @@
-# The Pitch Room (Group 14)
+# The Pitch Room
 
-A browser-based pitch room for studying how users read facial cues and head movements from a panel of three cartoon AI investors. Built for Embodied Conversational Agents (Leiden University, Group 14).
+Can students tell what a virtual investor is thinking? In this pilot, students watch short clips or pitch a fictional startup to three animated investors. We ask what they thought each reaction meant and how they knew when to speak.
 
-![The Pitch Room studio stage and startup prep screen](docs/screenshots/studio.png)
+**Group 14 · Embodied Conversational Agents · Leiden University**
 
-## The panel and cues
+![StudyNest pitch card beside Mr. Hale, Ms. Okafor and Sam](docs/screenshots/pitch-prep.png)
 
-While the founder pitches out loud, the investors listen with rule-based nods at pauses and react to what was said using four fixed animations chosen by an LLM.
+## Try it without an API key
 
-| Investor | Role | Focus |
-|---|---|---|
-| **Mr. Hale** | Cautious investor | Risks, competition, and whether a small team can pull it off |
-| **Ms. Okafor** | Numbers investor | Pricing, costs, and how the business makes money |
-| **Sam** | Vision investor | Who needs the product and how it can grow |
-
-| Cue | Intended meaning | Trigger |
-|---|---|---|
-| `nod` | "I follow you" | Browser pause detection (immediate) or LLM |
-| `tilt` | "I don't get that" | LLM (`gpt-5-nano`) |
-| `frown` | "I doubt that" | LLM (`gpt-5-nano`) |
-| `smile` | "I like that" | LLM (`gpt-5-nano`) |
-
-## Session flow
-
-Participants run straight through one room from launch to wrap-up without switching pages.
-
-```mermaid
-flowchart LR
-    A["Study hub<br/>ID, consent, headset"] --> B["Pick & prepare<br/>4 cards, no time limit + mic check"]
-    B --> C["Pitch<br/>Pinned facts + live cues"]
-    C --> D["Q&A<br/>3 plain questions, hold Space"]
-    D --> E["Verdicts<br/>I'm in / I'm out"]
-    E --> F["Inline replay<br/>5 moments, 1-tap choices"]
-    F --> G["Wrap-up<br/>Turns, Godspeed, SUS"]
-```
-
-## Quick start
-
-Requirements: Python 3.10+ and Chrome or Edge.
+Use Chrome or Edge on a laptop. We tested with Python 3.12. Run these commands from the project folder on macOS or Linux.
 
 ```bash
-pip install -r requirements.txt
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+PITCHROOM_FAKE=1 TTS_ENGINE=browser python server.py
 ```
 
-Create `.env` in the project root (ignored by git, never commit it):
+On Windows, use PowerShell.
 
-```env
-OPENAI_API_KEY=sk-...
-PITCHROOM_FAKE=0
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:PITCHROOM_FAKE = "1"
+$env:TTS_ENGINE = "browser"
+.\.venv\Scripts\python.exe server.py
 ```
 
-Start the server and open `http://localhost:8000/test.html`:
+Open [Start](http://127.0.0.1:8000/) and look for **Practice mode**. Try **Face Check** first. For **Full Pitch**, connect a headset and allow microphone access. Practice uses sample transcripts and random reactions, so the investors may respond to something you never said.
 
-```bash
-python server.py
-```
+Press **Ctrl+C** to stop the server. Use a fresh terminal when switching modes so the practice settings above no longer apply.
 
-> **Practice mode (no key):** set `PITCHROOM_FAKE=1` or leave `OPENAI_API_KEY` empty to test the interface with placeholder transcripts and random cues. Optional offline voices use Kokoro (`pip install -r requirements-voice.txt && python setup_voices.py`).
+## Before the first study session
 
-## Study tools
+1. On the study laptop, copy [.env.example](.env.example) to `.env` if you don't already have one. The template includes the course models. If you have an existing file, compare the settings and keep your key private.
+2. Enter the key in `OPENAI_API_KEY`, set `PITCHROOM_FAKE=0` and save. Start the server with `.venv/bin/python server.py` or `.\.venv\Scripts\python.exe server.py` on Windows.
+3. Refresh [Start](http://127.0.0.1:8000/). **Study mode** means a key is configured. Run a short rehearsal to check that the key works, the headset picks up speech and the investors respond to what you say. Check the transcript and timing in **Results → Sessions & notes**.
+4. Use a separate ID for that rehearsal. **Every run in Study mode goes into study data.** Remove the rehearsal with **Delete run** after checking the ID. That action moves every attempt for that ID in the current mode to a backup.
 
-### Study hub (`test.html`)
-Backstage launcher with an editable participant slate, clickable session roster from `logs/`, keyboard-accessible phase tabs (`Full pilot` or `Cue check`), live step status, and researcher readiness checks for consent and headset (these start unticked for every participant). A recorded run, such as a test run, can be deleted from the roster after a confirmation popup; the file moves to `logs/deleted/`, so it can be restored, and the ID becomes free again. Pages opened from the hub hide the top navigation bar and lock the finish screen so participants hand the laptop back.
+Keep the app on a trusted laptop. The researcher screens have no passwords. Explain what the app saves and how OpenAI processes speech and text. Obtain informed consent before either phase. The **Consent** button records your confirmation.
 
-![Study hub](docs/screenshots/study-hub.png)
+## Run the pilot
 
-### Cue check (`clips.html`)
-Phase 1 test with 8 short clips (about 90 seconds). A founder says one line, one investor reacts, and the participant picks what the investor was thinking in one tap. Button order is shuffled once per participant, the next clip's audio pre-fetches during playback, and an optional spoken or typed note sits directly below the choices.
+Give each person a unique code, such as `C01` for Face Check or `P01` for Full Pitch. Use different students in the two phases. Keep **Test Faces**, **Results** and the cue meanings below out of participants' view.
 
-![Phase 1 cue check](docs/screenshots/cue-check.png)
+![The Start screen with a practice ID and unchecked consent and headset buttons](docs/screenshots/start-session.png)
 
-### Cue lab (`lab.html`)
-Trigger any cue, gaze shift, lean, thinking pose, or investor voice on demand while tuning animations in `static/investors.js`.
+### 1. Face Check · three students
 
-![Cue lab](docs/screenshots/lab.png)
+Choose **Face Check**, confirm consent and start. Each student watches eight clips in shuffled order, two per reaction. After each clip, they describe the reaction in their own words, then choose the closest meaning or say they can't tell.
 
-## Pages and code map
+Code the answers before starting the second phase. Revisit any reaction that at least **three of six** readings classify as ambiguous or misleading. Record what you changed and why.
 
-| Page / File | What it does |
-|---|---|
-| `static/test.html` | Study hub with participant slate, session roster (with delete run), readiness checks, and phase launcher |
-| `static/index.html`, `static/session.js` | Split-screen studio session: welcome, merged pick and prepare, pitch with pinned facts, Q&A with pinned question and voice meter, verdicts, inline 5-moment replay, and inline wrap-up |
-| `static/clips.html` | Phase 1 cue check (8 clips) with audio prefetching and unified 1-tap answer card |
-| `static/replay.html`, `static/survey.html` | Standalone backups for Phase 2 moment replay and the 4-step wrap-up questionnaire (turn-taking, Godspeed Likeability and Perceived Intelligence, and 10-item SUS) |
-| `static/common.js` | Shared API helpers, 16 kHz PCM WAV capture, unified answer card, replay moment picker, and wrap-up wizard |
-| `static/investors.js` | SVG studio stage, investor looks, and cue animations (`CUE_KEYFRAMES`) |
-| `static/results.html` | Live confusion matrix (filter by source: all answers, Phase 1 cue check, or after-pitch replay, each with its answer count), cue latency median, Godspeed and SUS summary, and CSV exports |
-| `static/lab.html` | Interactive cue and voice tester |
-| `server.py` | FastAPI backend, OpenAI STT/LLM/TTS endpoints, TTS caching, JSONL logging, and run deletion (`DELETE /api/log/{participant}`, moves the file to `logs/deleted/`) |
+### 2. Full Pitch · about five new students
+
+Choose **Full Pitch** and confirm consent and headset readiness. Open **Observer notes** in a separate window if you're recording missed turns, misunderstandings or how the participant recovered.
+
+1. **Prepare.** Pick one of four fictional startups, check the mic and optionally start a three-minute prep timer.
+2. **Pitch.** The startup card stays visible. The participant gets two minutes, a reminder with 20 seconds left and up to 30 extra seconds to finish.
+3. **Answer.** Each investor asks one question. Hold **Space** or the on-screen button while speaking, then release. After two failed speech attempts, the participant can type. The investors then explain their decisions.
+4. **Review.** The participant reads their own words and presses **Play reaction** when ready. The app takes the first example of each reaction with a usable quote, including listening nods, then fills up to five places at random from the remaining moments.
+5. **Wrap up.** Four optional interview questions come before ratings on turn-taking, investor likeability and intelligence, and the ten questions of the System Usability Scale (SUS).
+
+![A participant can read their quote before playing Mr. Hale's reaction](docs/screenshots/replay.png)
+
+### If something goes wrong
+
+- **A save fails.** Leave the page open, restore the connection and retry. A repeated save keeps one copy of the answer.
+- **The tab closes.** Return to **Start**, select the same ID and phase, then resume. Face Check, reaction review and the questionnaire continue from saved progress. Unsubmitted edits are lost. An interrupted live pitch must start again.
+- **A session looks missing.** Check the selected dataset in **Results**. Older files from before the mode split appear under **Older data** and are read-only.
+
+## Make sense of the results
+
+Mr. Hale asks about risks, Ms. Okafor about money and Sam about who needs the idea. All three can show the same four reactions.
+
+| Reaction | Intended meaning |
+| --- | --- |
+| Nod | “I follow you.” |
+| Head tilt | “I don’t get that.” |
+| Frown | “I doubt that.” |
+| Smile | “I like that.” |
+
+In **Results**, select **Study data** or **Practice data**.
+
+- **Code answers.** Researchers A and B independently mark each reading as clear, ambiguous or misleading. Then use **Agree together** to save one final code. For a missed reaction during a pitch, consider whether the face was hard to read or the reaction didn't fit what was said.
+- **Overview.** Only agreed codes count toward clarity. The comparison uses the latest completed set for each person and phase. Compare the phases cautiously because watching a clip and pitching live are different tasks.
+- **Sessions & notes.** Check earlier attempts, observer notes and reaction timings. Delay runs from the last detected speech or typed answer to the visible reaction. The AI pitch delay excludes automatic listening nods.
+- **Survey & interview.** Read comments alongside the ratings and SUS scores.
+- **Download CSV.** Export face answers, survey and interview responses, timings, observer notes, breakdowns or the cue comparison. Check the dataset prefix on each file.
+
+## Data handling
+
+The app saves transcripts, answers, timing and researcher notes under participant codes in `logs/practice/` or `logs/study/`. It does not save participant audio or video. Generated speech in `tts_cache/` can contain details from the pitch.
+
+Keep the key, logs and exports out of Git. At the end of the course, delete the study files, including backups in `logs/deleted/`, cached speech and exported copies.
 
 <details>
-<summary><b>Technical details and privacy</b></summary>
+<summary>Developer notes and checks</summary>
 
-- **Audio capture and fallback:** The browser captures uncompressed 16 kHz mono PCM WAV with a 350 ms pre-roll so opening syllables are not clipped. Pitch pause detection updates the noise floor only on quiet frames (`1050 ms` pause after `1200 ms` speech) and continuously buffers the full pitch as a fallback, so soft headset mics still transcribe when the user finishes pitching. If the local server becomes unreachable, the room shows a connection banner instead of treating failed requests as silence.
-- **Models:** Live pitch cues use `gpt-5-nano` (`reasoning_effort="minimal"`, strict JSON schema) to stay under the 3-second latency target. Q&A questions, Q&A replies (with an `understood` check for garbled speech), and verdicts use `reasoning_effort="low"` with multi-turn conversation history, per-investor angles, and plain everyday language with no finance acronyms. Speech-to-text uses `gpt-4o-mini-transcribe` via `asyncio.to_thread`; speech output uses `gpt-4o-mini-tts` with automatic fallback to `tts-1`, Kokoro, or browser voices.
-- **Environment overrides:** `LLM_MODEL`, `QA_LLM_MODEL`, `STT_MODEL`, `TTS_MODEL`, and `TTS_ENGINE` (`auto`, `openai`, `kokoro`, `browser`).
-- **Turn signals vs. cues:** Gaze, leaning in, thinking pose, and pause nods are scripted. Only the four reaction cues and spoken dialogue come from the LLM.
-- **Privacy:** No participant audio or video is saved. `logs/<participant>.jsonl` stores transcripts, cue labels, timings, and survey answers under participant IDs. Delete `logs/` (including `logs/deleted/`) at the end of the course.
+Run the tests from the project folder with the virtual environment active and practice mode enabled.
+
+```bash
+PITCHROOM_FAKE=1 TTS_ENGINE=browser python -m unittest -v
+```
+
+The [course template](.env.example) sets the language, transcription and voice models. Without those overrides the [server](server.py) uses `gpt-6-luna`, `gpt-4o-mini-transcribe` and `gpt-4o-mini-tts`. `QA_LLM_MODEL` follows `LLM_MODEL` unless set separately. For local Kokoro voices, install [the optional requirements](requirements-voice.txt) and run `python setup_voices.py`. Check animations and voices in [Test Faces](http://127.0.0.1:8000/lab.html).
+
+| Area | Files |
+| --- | --- |
+| Start and Face Check | [Start](static/test.html), [clips](static/clips.html) |
+| Full Pitch | [Room](static/index.html), [session flow](static/session.js), [investors](static/investors.js) |
+| Startup cards and dialogue | [Content](static/content.js), [scripted lines](static/dialogue.json), [server](server.py) |
+| Shared forms and recovery | [Common controls](static/common.js), [replay](static/replay.html), [survey](static/survey.html) |
+| Saving and analysis | [Browser saves](static/records.js), [server records](records.py), [results](static/research.js) |
 
 </details>

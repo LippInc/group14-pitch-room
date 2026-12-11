@@ -1,0 +1,19 @@
+.prep-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prep-head .col-title { margin: 0; font-size: 26px; }
+.prep-guide { margin: 8px 0 14px; font-size: 15px; line-height: 1.4; color: var(--ink-2); }
+#prep-timer { gap: 6px; border-radius: 20px; font-variant-numeric: tabular-nums; }
+#prep-timer svg { width: 16px; height: 16px; }
+#prep-timer.running { color: var(--green); border-color: var(--green); background: var(--green-soft); }
+#btn-ptt { touch-action: none; user-select: none; }
+#pitch-timer.soon { color: #70480e; background: var(--amber-soft); border-color: var(--amber); }
+@media (min-width: 921px) and (max-height: 740px) {
+  #v-prepare .col-body { padding-block: 16px 10px; }
+  #v-prepare .startup-chips { margin-bottom: 12px; }
+  #v-prepare .col-foot { padding-block: 12px; }
+}

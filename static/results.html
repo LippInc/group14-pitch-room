@@ -6,237 +6,150 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="research.css">
 </head>
 <body>
 <main>
   <header id="topbar"></header>
-  <h1 style="margin:6px 0 8px">Results</h1>
-  <p class="muted" style="max-width:64ch">Computed live from every participant log in <code>logs/</code>. Reload after a session to refresh.</p>
-  <div class="stats" id="stats"></div>
 
-  <section style="margin-bottom:32px">
+  <div class="results-head">
+    <h1>Results</h1>
+    <div class="row">
+      <select id="dataset" aria-label="Which results to show" disabled>
+        <option value="study">Study data</option>
+        <option value="practice">Practice data</option>
+        <option value="legacy">Older data</option>
+      </select>
+      <button id="refresh" class="sm">Refresh</button>
+      <details id="exports">
+        <summary>Download CSV</summary>
+        <div>
+          <button type="button" class="sm" id="csv-cues">Face answers</button>
+          <button type="button" class="sm" id="csv-survey">Survey &amp; SUS</button>
+          <button type="button" class="sm" id="csv-events">Timings</button>
+          <button type="button" class="sm" id="csv-observations">Observer notes</button>
+          <button type="button" class="sm" id="csv-breakdowns">Breakdowns</button>
+          <button type="button" class="sm" id="csv-summary">Cue comparison</button>
+        </div>
+      </details>
+    </div>
+  </div>
+  <p id="load-status" role="status">Loading results…</p>
+  <div id="workspace" hidden>
+    <nav id="views" aria-label="Research tools">
+      <button data-view="overview">Overview</button>
+      <button data-view="coding">Code answers</button>
+      <button data-view="sessions">Sessions &amp; notes</button>
+      <button data-view="surveys">Survey &amp; interview</button>
+    </nav>
+    <div id="overview">
+      <div id="stats"></div>
+      <div class="section-head">
+        <h2>Cue comparison</h2>
+        <button class="primary sm" id="review">Code answers</button>
+      </div>
+      <p class="muted">Only agreed codes count. Clips and live pitches have different contexts, so the two phases give a rough comparison.</p>
+      <div class="swatch-legend" id="key"></div>
+      <div id="comparison" class="panel-box"></div>
+      <p id="rule" class="faint">Revisit a cue if at least 3 of its 6 Face Check readings are ambiguous or misleading.</p>
+  <!-- Faces read as intended -->
+  <section style="margin-bottom:28px">
     <div class="section-head">
-      <h2>How the faces were read</h2>
+      <h2>Answers participants gave</h2>
       <div class="seg" role="group" aria-label="Source">
-        <button type="button" data-src="all" aria-pressed="true">All answers</button>
-        <button type="button" data-src="phase1" aria-pressed="false">Cue check</button>
-        <button type="button" data-src="replay" aria-pressed="false">After-pitch replay</button>
+        <button type="button" data-src="all" aria-pressed="true">All</button>
+        <button type="button" data-src="phase1" aria-pressed="false">Face Check</button>
+        <button type="button" data-src="replay" aria-pressed="false">After-Pitch</button>
       </div>
     </div>
-    <p class="muted" id="src-note" style="margin:0 0 6px"></p>
-    <p class="faint" style="margin-bottom:12px">Rows are the face shown, columns what participants picked. Green is the intended meaning, red another meaning, amber "not sure", neutral "something else".</p>
+    <div class="swatch-legend" aria-label="Color key">
+      <span class="swatch"><i style="background:#1f7a55"></i>Matching choice</span>
+      <span class="swatch"><i style="background:#c43b31"></i>Different choice</span>
+      <span class="swatch"><i style="background:#9e6710"></i>Can't tell</span>
+      <span class="swatch"><i style="background:#687285"></i>Own words / Other</span>
+    </div>
     <div class="panel-box" style="overflow:auto"><table class="data heat" id="matrix"></table></div>
   </section>
 
-  <section style="margin-bottom:32px">
-    <div class="section-head">
-      <h2>Quick wrap-up, Godspeed &amp; SUS</h2>
-      <span class="faint">SUS is 0–100. Godspeed and turn-taking ratings are 1–5.</span>
-    </div>
-    <div class="tag-summary" id="tag-summary"></div>
-    <div class="panel-box" style="overflow:auto"><table class="data" id="survey"></table></div>
-  </section>
-
-  <section style="margin-bottom:32px">
+  <!-- Notes in their own words -->
+  <section style="margin-bottom:28px">
     <div class="section-head">
       <h2>Notes in their own words</h2>
-      <span class="faint">For thematic analysis.</span>
     </div>
     <div class="panel-box" style="overflow:auto"><table class="data" id="words"></table></div>
   </section>
 
-  <div class="row">
-    <button type="button" class="primary" id="csv-cues">Download cue answers (CSV)</button>
-    <button type="button" id="csv-survey">Download wrap-up &amp; SUS (CSV)</button>
-    <button type="button" id="csv-events">Download cue timings (CSV)</button>
+    </div>
+    <div id="coding" hidden>
+      <div class="section-head">
+        <h2>Code answers</h2>
+        <div class="seg" role="group" aria-label="Coding role" id="roles">
+          <button data-role="A">Researcher A</button>
+          <button data-role="B">Researcher B</button>
+          <button data-role="final">Agree together</button>
+        </div>
+      </div>
+      <p id="guidance" class="muted"></p>
+      <div id="review-body" class="panel-box"></div>
+      <p id="code-status" role="status"></p>
+    </div>
+    <div id="sessions" hidden>
+      <div class="section-head">
+        <h2>Sessions &amp; notes</h2>
+        <select id="runs" aria-label="Participant and attempt"></select>
+      </div>
+      <p id="monitor" role="status"></p>
+      <div id="session-body" hidden>
+        <div class="session-columns">
+          <form id="observe" class="panel-box">
+            <h3 id="note-heading">Add an observation</h3>
+            <label class="field">What happened?
+              <select id="category">
+                <option value="turn">Unclear turn</option>
+                <option value="misheard">Misheard speech</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label class="field">Observation
+              <textarea required id="note" rows="2" maxlength="1000" placeholder="Use the participant ID. Leave out personal details."></textarea>
+            </label>
+            <label class="field">What happened next?
+              <input id="recovery" maxlength="300" placeholder="Repeated, typed, carried on…">
+            </label>
+            <div class="row">
+              <button type="submit" class="primary">Save note</button>
+              <span id="note-status" role="status"></span>
+            </div>
+          </form>
+          <div>
+            <h3>Observer notes</h3>
+            <div id="notes"></div>
+          </div>
+        </div>
+        <h2>Breakdowns and recovery</h2>
+        <p id="breakdown-summary" class="muted"></p>
+        <div class="panel-box scroll"><table class="data" id="issues"></table></div>
+        <h2>Reaction timing</h2>
+        <div class="panel-box scroll"><table class="data" id="delays"></table></div>
+      </div>
+    </div>
+    <div id="surveys" hidden>
+  <!-- Visual score bars + per-participant table -->
+  <section style="margin-bottom:28px">
+    <div class="section-head">
+      <h2>Usability &amp; investor ratings</h2>
+    </div>
+    <div class="scores-overview hidden" id="scores-overview"></div>
+    <div class="tag-summary" id="tag-summary"></div>
+    <div class="panel-box" style="overflow:auto"><table class="data" id="survey"></table></div>
+  </section>
+
+
+      <h2>Interview answers</h2>
+      <div id="interviews"></div>
+    </div>
   </div>
 </main>
-<script type="module">
-import { api, renderTopbar, downloadCSV, MEANINGS, FEEL_TAGS } from './common.js';
-import { INVESTOR_INFO } from './investors.js';
-renderTopbar('results.html');
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const CUE_NAMES = { nod: 'Listening nod', tilt: 'Puzzled tilt', frown: 'Skeptical frown', smile: 'Smile' };
-const TAG_LABELS = Object.fromEntries(FEEL_TAGS.map(t => [t.id, t.label]));
-const COLS = [...MEANINGS.map(m => [m.id, m.text]), ['unsure', "I'm not sure"], ['other', 'Something else']];
-const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-
-const ids = await api('/api/logs').catch(() => []);
-const logs = await Promise.all(ids.map(id => api(`/api/log/${encodeURIComponent(id)}`).then(ev => [id, ev]).catch(() => [id, []])));
-
-// Pick the latest completed run of a phase per participant so retries or restarts never double-count.
-function latestRun(events, startType, endType, itemType, preferFn = null) {
-  const runs = [];
-  let cur = null;
-  for (const e of events) {
-    if (e.type === startType) {
-      cur = [e];
-      runs.push(cur);
-    } else if (cur) {
-      cur.push(e);
-    }
-  }
-  if (!runs.length) {
-    return itemType && events.some(e => e.type === itemType) ? events : [];
-  }
-  if (preferFn) {
-    for (let i = runs.length - 1; i >= 0; i--) {
-      if (preferFn(runs[i])) return runs[i];
-    }
-  }
-  for (let i = runs.length - 1; i >= 0; i--) {
-    if (runs[i].some(e => e.type === endType)) return runs[i];
-  }
-  if (itemType) {
-    for (let i = runs.length - 1; i >= 0; i--) {
-      if (runs[i].some(e => e.type === itemType)) return runs[i];
-    }
-  }
-  return runs[runs.length - 1];
-}
-
-const answers = [], surveys = [], timing = [];
-let sessions = 0, misheard = 0, typed = 0, fallbacks = 0, cueEvents = 0;
-for (const [pid, events] of logs) {
-  const sessionEvents = latestRun(
-    events, 'session_start', 'session_end', 'pitch_cues',
-    run => run.some(e => e.type === 'session_end' && e.pitch_presented !== false),
-  );
-  for (const e of sessionEvents) {
-    if (e.type === 'session_end') sessions++;
-    if (e.type === 'qa_misheard') misheard++;
-    if (e.type === 'qa_cues' && e.typed) typed++;
-    if (e.type === 'pitch_cues' || e.type === 'qa_cues') {
-      cueEvents++; fallbacks += (e.fallbacks || []).length;
-      for (const [inv, d] of Object.entries(e.delay_ms || {})) {
-        timing.push({ participant: pid, phase: e.phase, investor: inv, cue: e.cues[inv], delay_ms: d, stt_ms: e.stt_ms, llm_ms: e.llm_ms, line: e.line });
-      }
-    }
-  }
-  const phase1Answers = latestRun(events, 'phase1_start', 'phase1_end', 'phase1_answer')
-    .filter(e => e.type === 'phase1_answer' && e.choice);
-  const replayAnswers = latestRun(events, 'replay_start', 'replay_end', 'replay_answer')
-    .filter(e => e.type === 'replay_answer' && e.choice);
-  for (const e of [...phase1Answers, ...replayAnswers]) {
-    answers.push({
-      source: e.type === 'phase1_answer' ? 'phase1' : 'replay',
-      participant: pid,
-      cue: e.cue_intended || e.cue_shown,
-      investor: e.investor,
-      line: e.line,
-      choice: e.choice,
-      choice_text: e.choice_text,
-      own_words: e.own_words,
-      did: e.did || '',
-      code_auto: e.code_auto,
-      code_A: '',
-      code_B: '',
-      code_final: '',
-    });
-  }
-  const lastSurvey = [...events].reverse().find(e => e.type === 'survey_answers');
-  if (lastSurvey) surveys.push(lastSurvey);
-}
-
-const delays = timing.filter(t => t.phase === 'pitch').map(t => t.delay_ms);
-const clear = answers.filter(a => a.code_auto === 'clear').length;
-$('stats').innerHTML = [
-  [ids.length, 'participants with data'],
-  [sessions, 'finished pitch sessions'],
-  [answers.length ? `${Math.round(clear / answers.length * 100)}%` : '–', `faces read as intended (${clear} of ${answers.length})`],
-  [delays.length ? `${(median(delays) / 1000).toFixed(1)} s` : '–', 'median delay from pause to reaction (target < 3 s)'],
-  [`${fallbacks}`, `LLM answers that fell back to neutral (of ${cueEvents * 3})`],
-  [`${misheard}`, `times "say it again" was needed (${typed} typed)`],
-].map(([v, l]) => `<div class="stat"><b>${v}</b><span class="faint">${l}</span></div>`).join('');
-
-let src = 'all';
-// Where the answers come from: the 8-clip cue check (Phase 1), or the 5 moments replayed right after a pitch
-const SRC_INFO = {
-  all: { label: 'All answers', note: 'Both sources together.', empty: 'No answers yet. Run a cue check or a full pilot first.' },
-  phase1: { label: 'Cue check', note: 'Phase 1: the 8 short clips, where a participant names what each face means.', empty: 'No cue check answers yet. Start one from the study hub with the Cue check (Phase 1) tab.' },
-  replay: { label: 'After-pitch replay', note: 'Full pilot: the 5 reactions from their own pitch, replayed right after the verdicts.', empty: 'No after-pitch replay answers yet. They come from finishing a full pilot.' },
-};
-const srcCount = k => answers.filter(a => k === 'all' || a.source === k).length;
-document.querySelectorAll('.seg button').forEach(b => { b.textContent = `${SRC_INFO[b.dataset.src].label} (${srcCount(b.dataset.src)})`; });
-function drawMatrix() {
-  const rows = answers.filter(a => src === 'all' || a.source === src);
-  $('src-note').textContent = SRC_INFO[src].note;
-  if (!rows.length) {
-    $('matrix').innerHTML = `<tr><td class="faint">${SRC_INFO[src].empty}</td></tr>`;
-    return;
-  }
-  let html = `<tr><th>Face shown</th>${COLS.map(([, t]) => `<th class="col-cue">${esc(t)}</th>`).join('')}<th class="num">Clear</th></tr>`;
-  for (const cue of Object.keys(CUE_NAMES)) {
-    const r = rows.filter(a => a.cue === cue);
-    html += `<tr><td><b>${CUE_NAMES[cue]}</b><br><span class="faint">n = ${r.length}</span></td>`;
-    for (const [id] of COLS) {
-      const n = r.filter(a => a.choice === id).length;
-      const share = r.length ? n / r.length : 0;
-      const col = id === cue ? '31,122,85' : id === 'unsure' ? '158,103,16' : id === 'other' ? '104,114,133' : '196,59,49';
-      const alpha = n ? (0.14 + share * 0.42).toFixed(2) : '0';
-      html += `<td class="cell${id === cue ? ' intended' : ''}" style="background:rgba(${col},${alpha})">${n || ''}</td>`;
-    }
-    const c = r.filter(a => a.code_auto === 'clear').length;
-    html += `<td class="num"><b>${r.length ? Math.round(c / r.length * 100) + '%' : '–'}</b></td></tr>`;
-  }
-  $('matrix').innerHTML = html;
-}
-document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
-  src = b.dataset.src;
-  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-  drawMatrix();
-});
-drawMatrix();
-
-if (surveys.length) {
-  const tagCounts = {};
-  for (const s of surveys) {
-    for (const id of (s.feel_tags || [])) tagCounts[id] = (tagCounts[id] || 0) + 1;
-  }
-  const tagEntries = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]);
-  $('tag-summary').innerHTML = tagEntries.map(([id, n]) =>
-    `<span class="tag-stat">${esc(TAG_LABELS[id] || id)} <b>${n}</b></span>`
-  ).join('');
-
-  const hasGodspeed = surveys.some(s => typeof s.likeability === 'number');
-  const keys = [
-    ['sus_score', 'SUS'],
-    ...(hasGodspeed ? [['likeability', 'Likeability'], ['intelligence', 'Intelligence']] : []),
-    ['turn_who', 'Who talked'],
-    ['turn_when', 'When to talk'],
-    ['faces_noticed', 'Noticed faces'],
-  ];
-  const avg = k => {
-    const vals = surveys.map(s => s[k]).filter(v => typeof v === 'number');
-    return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '–';
-  };
-  const formatNotes = s => {
-    const parts = [];
-    if (Array.isArray(s.feel_tags) && s.feel_tags.length) {
-      parts.push(`<b>Tags:</b> ${s.feel_tags.map(t => esc(TAG_LABELS[t] || t)).join(', ')}`);
-    }
-    const texts = [s.comment, s.turn_clear, s.turn_awkward, s.feel, s.confused].filter(Boolean);
-    for (const t of texts) parts.push(esc(t));
-    return parts.join('<br>') || '<span class="faint">–</span>';
-  };
-  $('survey').innerHTML = `<tr><th>Participant</th>${keys.map(([, l]) => `<th class="num">${l}</th>`).join('')}<th>Tags &amp; comments</th></tr>` +
-    surveys.map(s => `<tr><td><b>${esc(s.participant)}</b></td>${keys.map(([k]) => `<td class="num">${s[k] ?? '–'}</td>`).join('')}<td>${formatNotes(s)}</td></tr>`).join('') +
-    `<tr><td><b>Mean</b></td>${keys.map(([k]) => `<td class="num"><b>${avg(k)}</b></td>`).join('')}<td></td></tr>`;
-} else {
-  $('survey').innerHTML = '<tr><td class="faint">No wrap-up answers yet.</td></tr>';
-}
-
-const worded = answers.filter(a => a.own_words || a.choice === 'other' || a.did);
-$('words').innerHTML = worded.length
-  ? `<tr><th>Who</th><th>Face shown</th><th>Picked</th><th>In their own words</th></tr>` +
-    worded.map(a => `<tr><td><b>${esc(a.participant)}</b><br><span class="faint">${INVESTOR_INFO[a.investor]?.name || ''}</span></td><td>${CUE_NAMES[a.cue] || a.cue}</td>
-      <td>${a.choice === 'other' ? `Something else: ${esc(a.choice_text)}` : esc(a.choice_text)}</td><td>${esc([a.own_words, a.did].filter(Boolean).join(' — '))}</td></tr>`).join('')
-  : '<tr><td class="faint">No written notes yet.</td></tr>';
-
-$('csv-cues').onclick = () => downloadCSV('cue_answers.csv', answers);
-$('csv-survey').onclick = () => downloadCSV('questionnaire.csv', surveys.map(({ type, t, t_rel_ms, server_time, ...r }) => r));
-$('csv-events').onclick = () => downloadCSV('reaction_timing.csv', timing);
-</script>
+<script type="module" src="research.js"></script>
 </body>
 </html>

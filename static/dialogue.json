@@ -1,0 +1,37 @@
+{
+  "questions": {
+    "numbers": "What would make someone willing to pay for this?",
+    "cautious": "What would you do if a bigger company copied your idea?",
+    "vision": "Who would get the most out of this?"
+  },
+  "replies": {
+    "numbers": "That gives me a better sense of what people would pay for.",
+    "cautious": "I'd still keep an eye on the competition.",
+    "vision": "I can picture who you'd start with."
+  },
+  "verdicts": {
+    "numbers": {
+      "in": "I can see how this could make money. I'm in.",
+      "out": "I'm not sure you'd earn enough to cover your costs. I'm out."
+    },
+    "cautious": {
+      "in": "I think your team can handle the risks. I'm in.",
+      "out": "I'm still worried a bigger company could copy this. I'm out."
+    },
+    "vision": {
+      "in": "I can see people using this again and again. I'm in.",
+      "out": "I'm not sure who needs this enough to keep using it. I'm out."
+    }
+  },
+  "noPitch": {
+    "cautious": "We missed the pitch, so we'll skip the questions. I'm out.",
+    "numbers": "I need to hear the idea before I can invest. I'm out.",
+    "vision": "I'd be happy to hear your idea another time. For now, I'm out."
+  },
+  "hesitation": "Take your time. You can start by telling us what your company does.",
+  "silence": "We can't hear you yet. If you've already started, could you check your mic?",
+  "micCheck": "Yes, we can hear you. Go ahead.",
+  "questionsIntro": "Thanks for the pitch. We've got a few questions for you.",
+  "repeat": "Sorry, I missed that. Could you say it again?",
+  "type": "I'm still having trouble hearing you. Could you type your answer instead?"
+}

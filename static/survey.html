@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quick wrap-up - The Pitch Room</title>
+<title>Survey - The Pitch Room</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -13,45 +13,71 @@
   <div class="narrow">
     <div class="row" style="margin:0 0 18px" id="pid-row">
       <label class="field">Participant ID <input id="pid" autocomplete="off" style="width:120px;font-weight:750"></label>
+      <button id="load-survey" type="button" class="primary">Open survey</button>
     </div>
+    <p id="survey-error" role="alert"></p>
 
     <section id="wizard" class="panel-box">
       <div id="wiz-body"></div>
       <div id="wiz-foot" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--line)"></div>
     </section>
 
-    <section id="done" class="panel-box hidden">
-      <div class="done-check" aria-hidden="true">✓</div>
-      <h1 style="font-size:34px;margin-bottom:10px">All done, thank you!</h1>
-      <p class="muted" id="done-note"></p>
-      <a class="btn primary big" id="back" href="test.html" style="margin-top:8px">Back to study hub</a>
+    <section id="done" class="panel-box hidden" style="text-align:center">
+      <div class="done-check" style="margin:0 auto 14px" aria-hidden="true">✓</div>
+      <h1 style="font-size:32px;margin-bottom:14px">All done!</h1>
+      <div class="handoff-grid" style="max-width:360px;margin:0 auto 18px">
+        <div class="handoff-tile">
+          <span class="handoff-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+          </span>
+          <b>Take off headset</b>
+        </div>
+        <div class="handoff-tile">
+          <span class="handoff-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M2 20h20"/></svg>
+          </span>
+          <b>Hand laptop back</b>
+        </div>
+      </div>
+      <a class="btn primary big" id="back" href="test.html">Back to Start</a>
       <div class="quiet-return hidden" id="done-quiet">
-        <span class="faint">You can take off the headset and hand the laptop back.</span>
-        <a id="quiet-back" href="test.html">Researcher: study hub</a>
+        <span class="faint" id="done-note">Saved</span>
+        <a id="quiet-back" href="test.html">Researcher → Hub</a>
       </div>
     </section>
   </div>
 </main>
 <script type="module">
+import { savedRun, makeLogger } from './records.js';
 import { renderTopbar, params, mountWrapupWizard } from './common.js';
 renderTopbar('test.html');
 const $ = id => document.getElementById(id);
 const fromTest = params().get('from') === 'test';
 const initialPid = params().get('p') || '';
 $('pid').value = initialPid;
-if (fromTest && initialPid) {
+$('wizard').classList.add('hidden');
+async function loadSurvey() {
+  const pid = $('pid').value.trim();
+  let run;
+  try { run = await savedRun(pid); }
+  catch (e) { $('survey-error').textContent = e.message; return; }
+  if (!run.some(e => e.type === 'session_end' && e.pitch_presented)) {
+    $('survey-error').textContent = 'Check the participant ID. This survey needs a completed pitch.';
+    return;
+  }
+  $('survey-error').textContent = '';
   $('pid-row').classList.add('hidden');
-}
-
-mountWrapupWizard({
+  $('wizard').classList.remove('hidden');
+  const draft = run.findLast(e => ['survey_draft','survey_answers'].includes(e.type));
+  mountWrapupWizard({
+  pid, log: makeLogger(pid, run[0]), draft: draft?.type === 'survey_draft' ? draft : null,
   bodyEl: $('wiz-body'),
   footEl: $('wiz-foot'),
-  getPid: () => $('pid').value.trim(),
   onDone: res => {
     $('wizard').classList.add('hidden');
     $('pid-row').classList.add('hidden');
     $('done').classList.remove('hidden');
-    $('done-note').textContent = `Everything is saved under ${res.participant}.`;
+    $('done-note').textContent = `Saved · ${res.participant}`;
     const hubHref = `test.html?p=${encodeURIComponent(res.participant)}`;
     $('back').href = hubHref;
     $('quiet-back').href = hubHref;
@@ -61,7 +87,10 @@ mountWrapupWizard({
     }
     window.scrollTo(0, 0);
   },
-});
+  });
+}
+$('load-survey').onclick = loadSurvey;
+if (initialPid) loadSurvey();
 </script>
 </body>
 </html>
